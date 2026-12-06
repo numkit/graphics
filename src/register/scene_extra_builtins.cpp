@@ -13,35 +13,24 @@
 #include <keel/static_array.h>
 #include <keel/string.h>
 
+#include <numkit/builtin/specfun.hpp>
 #include <numkit/core/engine.hpp>
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/value/error.hpp>
 
+#include "scene_reg_helpers.hpp"
+
 namespace numkit::gfx::detail {
 
 namespace {
-
-bool extractSceneHandle(const Value &v, NodeId &out) noexcept
-{
-    if (!isSceneGraphicsHandle(v) || v.objectCount() != 1)
-        return false;
-    out = graphicsHandleIdOf(v);
-    return true;
-}
-
-bool isAxesLike(const GraphicsScene &scene, NodeId id) noexcept
-{
-    const GraphicsNode *n = scene.findNode(id);
-    return n && (n->classId == ClassId::Axes || n->classId == ClassId::PolarAxes);
-}
 
 NodeId resolveLeadingAxesOpt(const GraphicsScene &scene, keel::ArrayRef<Value> args,
                              keel::usize &startIdx) noexcept
 {
     if (startIdx < args.size()) {
         NodeId h = kInvalidNodeId;
-        if (extractSceneHandle(args[startIdx], h) && isAxesLike(scene, h)) {
+        if (extractSceneHandle(args[startIdx], h, /*requireScalar=*/true) && isAxesLike(scene, h)) {
             ++startIdx;
             return h;
         }
@@ -56,37 +45,6 @@ bool forwardExternal(CallContext &ctx, keel::StringRef name, keel::ArrayRef<Valu
     if (!fn) return false;
     (*fn)(args, nargout, outs, ctx);
     return true;
-}
-
-keel::f64 normInvApprox(keel::f64 p) noexcept
-{
-    p = keel::clamp(p, 1e-15, 1.0 - 1e-15);
-    constexpr keel::f64 a1 = -3.969683028665376e+01, a2 =  2.209460984245205e+02,
-                        a3 = -2.759285104469687e+02, a4 =  1.383577518672690e+02,
-                        a5 = -3.066479806614716e+01, a6 =  2.506628277459239e+00;
-    constexpr keel::f64 b1 = -5.447609879822406e+01, b2 =  1.615858368580409e+02,
-                        b3 = -1.556989798598866e+02, b4 =  6.680131188771972e+01,
-                        b5 = -1.328068155288572e+01;
-    constexpr keel::f64 c1 = -7.784894002430293e-03, c2 = -3.223964580411365e-01,
-                        c3 = -2.400758277161838e+00, c4 = -2.549732539343734e+00,
-                        c5 =  4.374664141464968e+00, c6 =  2.938163982698783e+00;
-    constexpr keel::f64 d1 =  7.784695709041462e-03, d2 =  3.224671290700398e-01,
-                        d3 =  2.445134137142996e+00, d4 =  3.754408661907416e+00;
-    constexpr keel::f64 pLow = 0.02425, pHigh = 1.0 - pLow;
-    if (p < pLow) {
-        const keel::f64 q = keel::sqrt(-2.0 * keel::log(p));
-        return (((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6)
-             / ((((d1 * q + d2) * q + d3) * q + d4) * q + 1.0);
-    }
-    if (p <= pHigh) {
-        const keel::f64 q = p - 0.5;
-        const keel::f64 r = q * q;
-        return (((((a1 * r + a2) * r + a3) * r + a4) * r + a5) * r + a6) * q
-             / (((((b1 * r + b2) * r + b3) * r + b4) * r + b5) * r + 1.0);
-    }
-    const keel::f64 q = keel::sqrt(-2.0 * keel::log(1.0 - p));
-    return -(((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6)
-          / ((((d1 * q + d2) * q + d3) * q + d4) * q + 1.0);
 }
 
 Value toCallableHandle(const Value &v, CallContext &ctx, const char *varList, keel::Allocator *mr)
@@ -495,15 +453,18 @@ void qqplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true);
     const NodeId dataId = scene.createChartNode(ClassId::Line, axId, true);
     const NodeId refId = scene.createChartNode(ClassId::Line, axId, false);
-    Value xv = Value::matrix(1, n, ValueType::DOUBLE, mr);
-    Value yv = Value::matrix(1, n, ValueType::DOUBLE, mr);
-    for (keel::usize i = 0; i < n; ++i) {
-        xv.doubleDataMut()[i] = normInvApprox((keel::as<keel::f64>(i) + 0.5) / keel::as<keel::f64>(n));
-        yv.doubleDataMut()[i] = xs[i];
-    }
+    Value twoP = Value::forDimsUninit(Dims(1, n), ValueType::DOUBLE, mr);
+    for (keel::usize i = 0; i < n; ++i)
+        twoP.doubleDataMut()[i] = 2.0 * (keel::as<keel::f64>(i) + 0.5) / keel::as<keel::f64>(n);
+    Value xv = builtin::erfcinv(twoP, mr);
+    constexpr keel::f64 kNegSqrt2 = -1.41421356237309504880;
+    keel::f64 *xvd = xv.doubleDataMut();
+    for (keel::usize i = 0; i < n; ++i)
+        xvd[i] *= kNegSqrt2;
+    Value yv = Value::fromRow(xs.as_ref(), mr);
     const keel::f64 q1 = xs[keel::as<keel::usize>(keel::as<keel::f64>(n - 1) * 0.25)];
     const keel::f64 q3 = xs[keel::as<keel::usize>(keel::as<keel::f64>(n - 1) * 0.75)];
-    const keel::f64 t1 = normInvApprox(0.25), t3 = normInvApprox(0.75);
+    constexpr keel::f64 t1 = -0.67448975019608171, t3 = 0.67448975019608171;
     const keel::f64 slope = (q3 - q1) / (t3 - t1);
     const keel::f64 ic = q1 - slope * t1;
     const keel::f64 tlo = xv.doubleData()[0], thi = xv.doubleData()[n - 1];

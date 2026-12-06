@@ -9,6 +9,7 @@
 //               isvalid/isgraphics/ishandle with fallback to legacy FigureManager
 //               for chart/axes handles until Phases 2-3 migrate them.
 
+#include <keel/arena.h>
 #include <keel/algo.h>
 #include <keel/array.h>
 #include <keel/core.h>
@@ -28,19 +29,11 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/value.hpp>
 
+#include "scene_reg_helpers.hpp"
+
 namespace numkit::gfx::detail {
 
 namespace {
-
-inline bool extractSceneHandle(const Value &v, NodeId &idOut) noexcept
-{
-    keel::i32 id = -1;
-    bool inScene = false;
-    if (!graphicsHandleAt(v, 0, id, inScene) || !inScene)
-        return false;
-    idOut = id;
-    return true;
-}
 
 bool valuesEqualForFind(const Value &a, const Value &b)
 {
@@ -48,8 +41,11 @@ bool valuesEqualForFind(const Value &a, const Value &b)
         return a.toString() == b.toString();
     if (a.isNumeric() && b.isNumeric()) {
         if (a.dims() != b.dims()) return false;
-        for (keel::usize i = 0; i < a.numel(); ++i) {
-            if (a.elemAsDouble(i) != b.elemAsDouble(i))
+        auto scratch = keel::get_scratch();
+        const auto av = a.viewDouble(scratch);
+        const auto bv = b.viewDouble(scratch);
+        for (keel::usize i = 0; i < av.size(); ++i) {
+            if (av[i] != bv[i])
                 return false;
         }
         return true;

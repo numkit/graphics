@@ -25,25 +25,11 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 
+#include "scene_reg_helpers.hpp"
+
 namespace numkit::gfx::detail {
 
 namespace {
-
-inline bool extractSceneHandle(const Value &v, NodeId &idOut) noexcept
-{
-    keel::i32 id = -1;
-    bool inScene = false;
-    if (!graphicsHandleAt(v, 0, id, inScene) || !inScene)
-        return false;
-    idOut = id;
-    return true;
-}
-
-inline bool isAxesLike(const GraphicsScene &scene, NodeId id) noexcept
-{
-    const GraphicsNode *n = scene.findNode(id);
-    return n && (n->classId == ClassId::Axes || n->classId == ClassId::PolarAxes);
-}
 
 inline bool isLabelOwner(const GraphicsScene &scene, NodeId id) noexcept
 {
