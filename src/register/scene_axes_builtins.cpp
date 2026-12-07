@@ -1566,12 +1566,11 @@ void fontname_scene_reg(keel::ArrayRef<Value> args, keel::usize,
 
 void registerSceneAxesBuiltins(Engine &engine)
 {
-    auto regBoth = [&](const char *sub, const char *name,
-                       void (*fn)(keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value>, CallContext &)) {
-        engine.registerFunction("", name, ExternalFunc(fn));
+    auto regBoth = [&](const char *sub, const char *name, BuiltinFn fn) {
+        engine.registerFunction("", name, fn);
         keel::SmallString<64> ns("graphics.");
         ns.append(sub);
-        engine.registerFunction(ns, name, ExternalFunc(fn));
+        engine.registerFunction(ns, name, fn);
     };
 
     regBoth("layout", "axes",        &axes_scene_reg);
