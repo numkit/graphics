@@ -37,12 +37,9 @@ bool extractRgb(const Value &v, RenderRgb &out) noexcept
 
 keel::Array<keel::f64> extractVec1D(const Value &v)
 {
-    keel::Array<keel::f64> arr;
     if (!v.isNumeric() || v.isEmpty())
-        return arr;
-    arr.resize(v.numel());
-    v.copyAsDouble(arr.as_mut_ref());
-    return arr;
+        return {};
+    return v.toDoubleArray();
 }
 
 void extractMat2DRowMajor(const Value &m, keel::Array<keel::f64> &out,
