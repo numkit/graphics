@@ -6,6 +6,7 @@
 // Vertices/Faces <-> X/Y/ZData sync, and AnimatedLine point buffers.
 
 #include <keel/algo.h>
+#include <keel/arena.h>
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
@@ -25,41 +26,28 @@ void scanNumericBounds(const Value &v, keel::f64 &lo, keel::f64 &hi, bool &any) 
 {
     if ((!v.isNumeric() && !v.isLogical()) || v.isEmpty())
         return;
-    const keel::usize n = v.numel();
-    if (v.type() == ValueType::DOUBLE) {
-        const keel::f64 *p = v.doubleData();
-        keel::f64 curLo = lo;
-        keel::f64 curHi = hi;
-        bool curAny = any;
-        for (keel::usize i = 0; i < n; ++i) {
-            const keel::f64 x = p[i];
-            if (keel::is_finite(x)) {
-                if (!curAny) {
-                    curLo = curHi = x;
-                    curAny = true;
-                } else {
-                    if (x < curLo) curLo = x;
-                    if (x > curHi) curHi = x;
-                }
-            }
-        }
-        lo = curLo;
-        hi = curHi;
-        any = curAny;
-        return;
-    }
+    auto scratch = keel::get_scratch();
+    const auto vv = v.viewDouble(scratch);
+    const keel::f64 *p = vv.data();
+    const keel::usize n = vv.size();
+    keel::f64 curLo = lo;
+    keel::f64 curHi = hi;
+    bool curAny = any;
     for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 x = v.elemAsDouble(i);
+        const keel::f64 x = p[i];
         if (keel::is_finite(x)) {
-            if (!any) {
-                lo = hi = x;
-                any = true;
+            if (!curAny) {
+                curLo = curHi = x;
+                curAny = true;
             } else {
-                if (x < lo) lo = x;
-                if (x > hi) hi = x;
+                if (x < curLo) curLo = x;
+                if (x > curHi) curHi = x;
             }
         }
     }
+    lo = curLo;
+    hi = curHi;
+    any = curAny;
 }
 
 keel::f64 ceilNiceStep125(keel::f64 raw) noexcept

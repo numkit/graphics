@@ -4,6 +4,7 @@
 // ephemeral render-state DTOs (zero JSON serialization or KV string encoding).
 
 #include <keel/algo.h>
+#include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/math.h>
@@ -40,8 +41,7 @@ keel::Array<keel::f64> extractVec1D(const Value &v)
     if (!v.isNumeric() || v.isEmpty())
         return arr;
     arr.resize(v.numel());
-    for (keel::usize i = 0; i < v.numel(); ++i)
-        arr[i] = v.elemAsDouble(i);
+    v.copyAsDouble(arr.as_mut_ref());
     return arr;
 }
 
@@ -58,9 +58,11 @@ void extractMat2DRowMajor(const Value &m, keel::Array<keel::f64> &out,
     if (rows == 0 || cols == 0)
         return;
     out.resize(rows * cols);
+    auto scratch = keel::get_scratch();
+    const auto mv = m.viewDouble(scratch);
     for (keel::usize r = 0; r < rows; ++r) {
         for (keel::usize c = 0; c < cols; ++c)
-            out[r * cols + c] = m.elemAsDouble(r + c * rows);
+            out[r * cols + c] = mv[r + c * rows];
     }
 }
 
@@ -721,13 +723,15 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                 ds.kind = RenderChartKind::ImageRgb;
                 const keel::usize plane = rows * cols;
                 const bool isU8 = (cd.type() == ValueType::UINT8);
+                auto scratch = keel::get_scratch(mr);
+                const auto cdv = cd.viewDouble(scratch);
                 ds.imagePixels.resize(plane * 4u, 255u);
                 for (keel::usize r = 0; r < rows; ++r) {
                     for (keel::usize c = 0; c < cols; ++c) {
                         const keel::usize srcBase = r + c * rows;
                         const keel::usize dstBase = (r * cols + c) * 4u;
                         for (keel::usize chIdx = 0; chIdx < 3; ++chIdx) {
-                            keel::f64 v = cd.elemAsDouble(srcBase + chIdx * plane);
+                            keel::f64 v = cdv[srcBase + chIdx * plane];
                             if (!isU8) v *= 255.0;
                             if (!keel::is_finite(v) || v < 0.0) v = 0.0;
                             if (v > 255.0) v = 255.0;
@@ -739,10 +743,12 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
             } else {
                 ds.kind = RenderChartKind::ImageIndexed;
                 const keel::usize n = rows * cols;
+                auto scratch = keel::get_scratch(mr);
+                const auto cdv = cd.viewDouble(scratch);
                 keel::f64 lo = keel::Limits<keel::f64>::infinity();
                 keel::f64 hi = -keel::Limits<keel::f64>::infinity();
                 for (keel::usize k = 0; k < n; ++k) {
-                    const keel::f64 v = cd.elemAsDouble(k);
+                    const keel::f64 v = cdv[k];
                     if (keel::is_finite(v)) {
                         if (v < lo) lo = v;
                         if (v > hi) hi = v;
@@ -757,7 +763,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                 const keel::f64 span = (hi > lo) ? (hi - lo) : 1.0;
                 ds.imagePixels.resize(n, 255u);
                 for (keel::usize k = 0; k < n; ++k) {
-                    const keel::f64 v = cd.elemAsDouble(k);
+                    const keel::f64 v = cdv[k];
                     if (!keel::is_finite(v)) {
                         ds.imagePixels[k] = 255u;
                     } else {

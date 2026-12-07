@@ -8,6 +8,7 @@
 //   getpoints, clearpoints, annotation, polarplot, polarscatter, fplot.
 
 #include <keel/algo.h>
+#include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/format.h>
@@ -17,6 +18,7 @@
 #include <keel/number.h>
 #include <keel/ref.h>
 #include <keel/string.h>
+#include <keel/vmath.h>
 
 #include <numkit/builtin/datafun.hpp>
 #include <numkit/core/engine.hpp>
@@ -195,26 +197,26 @@ Value extractRowAsRowVec(const Value &m, keel::usize row, keel::Allocator *mr)
     const keel::usize nr = m.dims().rows();
     const keel::usize nc = m.dims().cols();
     Value out = Value::matrix(1, nc, ValueType::DOUBLE, mr);
+    auto scratch = keel::get_scratch(mr);
+    const auto mv = m.viewDouble(scratch);
     for (keel::usize c = 0; c < nc; ++c)
-        out.doubleDataMut()[c] = m.elemAsDouble(row + c * nr);
+        out.doubleDataMut()[c] = mv[row + c * nr];
     return out;
 }
 
 Value extractColAsRowVec(const Value &m, keel::usize col, keel::Allocator *mr)
 {
     const keel::usize nr = m.dims().rows();
-    Value out = Value::matrix(1, nr, ValueType::DOUBLE, mr);
-    for (keel::usize r = 0; r < nr; ++r)
-        out.doubleDataMut()[r] = m.elemAsDouble(r + col * nr);
-    return out;
+    auto scratch = keel::get_scratch(mr);
+    const auto mv = m.viewDouble(scratch);
+    return Value::fromRow(keel::ArrayRef<keel::f64>(mv.data() + col * nr, nr), mr);
 }
 
 Value flattenToRowVec(const Value &v, keel::Allocator *mr)
 {
     const keel::usize n = v.numel();
-    Value out = Value::matrix(1, n, ValueType::DOUBLE, mr);
-    for (keel::usize i = 0; i < n; ++i)
-        out.doubleDataMut()[i] = v.elemAsDouble(i);
+    Value out = Value::forDimsUninit(Dims(1, n), ValueType::DOUBLE, mr);
+    v.copyAsDouble(out.doubleDataMut());
     return out;
 }
 
@@ -224,9 +226,8 @@ Value ensure2DDouble(const Value &v, keel::Allocator *mr)
         return v;
     const keel::usize r = v.dims().rows();
     const keel::usize c = v.dims().cols();
-    Value out = Value::matrix(r, c, ValueType::DOUBLE, mr);
-    for (keel::usize i = 0; i < r * c; ++i)
-        out.doubleDataMut()[i] = v.elemAsDouble(i);
+    Value out = Value::forDimsUninit(Dims(r, c), ValueType::DOUBLE, mr);
+    v.copyAsDouble(out.doubleDataMut());
     return out;
 }
 
@@ -296,11 +297,11 @@ void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
             // plot(Y) — complex vector plots real vs imag; matrix plots each column vs 1:rows.
             if (a0.isComplex()) {
                 const keel::usize n = a0.numel();
-                Value xv = Value::matrix(1, n, ValueType::DOUBLE, mr);
-                Value yv = Value::matrix(1, n, ValueType::DOUBLE, mr);
-                for (keel::usize i = 0; i < n; ++i) {
-                    xv.doubleDataMut()[i] = a0.complexData()[i].re;
-                    yv.doubleDataMut()[i] = a0.complexData()[i].im;
+                Value xv = Value::forDimsUninit(Dims(1, n), ValueType::DOUBLE, mr);
+                Value yv = Value::forDimsUninit(Dims(1, n), ValueType::DOUBLE, mr);
+                if (n > 0) {
+                    keel::vmath::real(a0.complexData(), xv.doubleDataMut(), n);
+                    keel::vmath::imag(a0.complexData(), yv.doubleDataMut(), n);
                 }
                 addOneLine(xv, yv);
             } else if (a0.dims().rows() > 1 && a0.dims().cols() > 1) {
@@ -986,20 +987,26 @@ Value computeContourMatrix(const Value &xd, const Value &yd, const Value &zd,
     if (R < 2 || C < 2)
         return Value::matrix(0, 0, ValueType::DOUBLE, mr);
 
+    auto scratch = keel::get_scratch(mr);
+    const auto xdv = xd.isEmpty() ? keel::ArrayRef<keel::f64>{} : xd.viewDouble(scratch);
+    const auto ydv = yd.isEmpty() ? keel::ArrayRef<keel::f64>{} : yd.viewDouble(scratch);
+    const auto zdv = zd.viewDouble(scratch);
+    const auto lvv = levels.viewDouble(scratch);
+
     const bool xIsGrid = (xd.dims().rows() == R && xd.dims().cols() == C);
     const bool yIsGrid = (yd.dims().rows() == R && yd.dims().cols() == C);
     auto xAt = [&](keel::usize r, keel::usize c) -> keel::f64 {
-        if (xIsGrid) return xd.elemAsDouble(r + c * R);
-        if (xd.numel() == C) return xd.elemAsDouble(c);
+        if (xIsGrid) return xdv[r + c * R];
+        if (xdv.size() == C) return xdv[c];
         return keel::as<keel::f64>(c + 1);
     };
     auto yAt = [&](keel::usize r, keel::usize c) -> keel::f64 {
-        if (yIsGrid) return yd.elemAsDouble(r + c * R);
-        if (yd.numel() == R) return yd.elemAsDouble(r);
+        if (yIsGrid) return ydv[r + c * R];
+        if (ydv.size() == R) return ydv[r];
         return keel::as<keel::f64>(r + 1);
     };
     auto zAt = [&](keel::usize r, keel::usize c) -> keel::f64 {
-        return zd.elemAsDouble(r + c * R);
+        return zdv[r + c * R];
     };
 
     struct Pt { keel::f64 x; keel::f64 y; };
@@ -1020,8 +1027,8 @@ Value computeContourMatrix(const Value &xd, const Value &yd, const Value &zd,
     keel::Array<keel::f64> row0(mr);
     keel::Array<keel::f64> row1(mr);
 
-    for (keel::usize li = 0; li < levels.numel(); ++li) {
-        const keel::f64 L = levels.elemAsDouble(li);
+    for (keel::usize li = 0; li < lvv.size(); ++li) {
+        const keel::f64 L = lvv[li];
         if (!keel::is_finite(L))
             continue;
 
@@ -2154,14 +2161,20 @@ void slice_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
         return;
     }
 
+    auto scratch = keel::get_scratch(mr);
+    const auto xgv = (xGrid && !xGrid->isEmpty()) ? xGrid->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto ygv = (yGrid && !yGrid->isEmpty()) ? yGrid->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto zgv = (zGrid && !zGrid->isEmpty()) ? zGrid->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto vvv = vVol->viewDouble(scratch);
+
     // Extract 1-D coordinate vectors xv(nx), yv(ny), zv(nz) from 3-D meshgrid or 1-D defaults.
     keel::Array<keel::f64> xv(nx, 0.0, mr), yv(ny, 0.0, mr), zv(nz, 0.0, mr);
     for (keel::usize c = 0; c < nx; ++c)
-        xv[c] = (xGrid && xGrid->numel() >= ny * nx) ? xGrid->elemAsDouble(c * ny) : keel::as<keel::f64>(c + 1);
+        xv[c] = (xgv.size() >= ny * nx) ? xgv[c * ny] : keel::as<keel::f64>(c + 1);
     for (keel::usize r = 0; r < ny; ++r)
-        yv[r] = (yGrid && yGrid->numel() >= ny) ? yGrid->elemAsDouble(r) : keel::as<keel::f64>(r + 1);
+        yv[r] = (ygv.size() >= ny) ? ygv[r] : keel::as<keel::f64>(r + 1);
     for (keel::usize k = 0; k < nz; ++k)
-        zv[k] = (zGrid && zGrid->numel() >= ny * nx * nz) ? zGrid->elemAsDouble(k * ny * nx) : keel::as<keel::f64>(k + 1);
+        zv[k] = (zgv.size() >= ny * nx * nz) ? zgv[k * ny * nx] : keel::as<keel::f64>(k + 1);
 
     auto findBracket = [](const keel::Array<keel::f64> &axis, keel::f64 val,
                           keel::usize &i0, keel::usize &i1, keel::f64 &t) -> bool {
@@ -2190,7 +2203,7 @@ void slice_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     };
 
     auto vAt = [&](keel::usize r, keel::usize c, keel::usize k) -> keel::f64 {
-        return vVol->elemAsDouble(r + c * ny + k * ny * nx);
+        return vvv[r + c * ny + k * ny * nx];
     };
 
     keel::Array<NodeId> created(mr);
@@ -2413,10 +2426,12 @@ void histogram2_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
         applyChartNV(scene, hid, args, idx, mr);
 
     const keel::usize n = keel::min(xVec.numel(), yVec.numel());
+    const keel::f64 *xvp = n > 0 ? xVec.doubleData() : nullptr;
+    const keel::f64 *yvp = n > 0 ? yVec.doubleData() : nullptr;
     keel::f64 xlo = keel::Limits<keel::f64>::infinity(), xhi = -keel::Limits<keel::f64>::infinity();
     keel::f64 ylo = keel::Limits<keel::f64>::infinity(), yhi = -keel::Limits<keel::f64>::infinity();
     for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 xv = xVec.elemAsDouble(i), yv = yVec.elemAsDouble(i);
+        const keel::f64 xv = xvp[i], yv = yvp[i];
         if (keel::is_finite(xv) && keel::is_finite(yv)) {
             xlo = keel::min(xlo, xv); xhi = keel::max(xhi, xv);
             ylo = keel::min(ylo, yv); yhi = keel::max(yhi, yv);
@@ -2452,22 +2467,23 @@ void histogram2_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     Value counts = Value::matrix(nbx, nby, ValueType::DOUBLE, mr);
     for (keel::usize k = 0; k < nbx * nby; ++k) counts.doubleDataMut()[k] = 0.0;
     keel::f64 totalCount = 0.0;
-    auto findBin = [](const Value &edges, keel::f64 v) -> keel::i64 {
-        const keel::usize nb = edges.numel() - 1;
-        if (v < edges.elemAsDouble(0) || v > edges.elemAsDouble(nb))
+    const keel::f64 *xep = xEdges.doubleData();
+    const keel::f64 *yep = yEdges.doubleData();
+    auto findBin = [](const keel::f64 *ep, keel::usize nb, keel::f64 v) -> keel::i64 {
+        if (v < ep[0] || v > ep[nb])
             return -1;
         for (keel::usize b = 0; b < nb; ++b) {
-            const keel::f64 e0 = edges.elemAsDouble(b), e1 = edges.elemAsDouble(b + 1);
+            const keel::f64 e0 = ep[b], e1 = ep[b + 1];
             if (b + 1 == nb ? (v >= e0 && v <= e1) : (v >= e0 && v < e1))
                 return keel::as<keel::i64>(b);
         }
         return -1;
     };
     for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 xv = xVec.elemAsDouble(i), yv = yVec.elemAsDouble(i);
+        const keel::f64 xv = xvp[i], yv = yvp[i];
         if (!keel::is_finite(xv) || !keel::is_finite(yv)) continue;
-        const keel::i64 bx = findBin(xEdges, xv);
-        const keel::i64 by = findBin(yEdges, yv);
+        const keel::i64 bx = findBin(xep, nbx, xv);
+        const keel::i64 by = findBin(yep, nby, yv);
         if (bx >= 0 && by >= 0) {
             counts.doubleDataMut()[keel::as<keel::usize>(bx) + keel::as<keel::usize>(by) * nbx] += 1.0;
             totalCount += 1.0;
@@ -2478,9 +2494,9 @@ void histogram2_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     const keel::String norm = scene.getProperty(hid, "Normalization", mr).toString();
     Value vals = Value::matrix(nbx, nby, ValueType::DOUBLE, mr);
     for (keel::usize by = 0; by < nby; ++by) {
-        const keel::f64 dy = yEdges.elemAsDouble(by + 1) - yEdges.elemAsDouble(by);
+        const keel::f64 dy = yep[by + 1] - yep[by];
         for (keel::usize bx = 0; bx < nbx; ++bx) {
-            const keel::f64 dx = xEdges.elemAsDouble(bx + 1) - xEdges.elemAsDouble(bx);
+            const keel::f64 dx = xep[bx + 1] - xep[bx];
             const keel::usize idx2 = bx + by * nbx;
             const keel::f64 c = counts.doubleData()[idx2];
             if (asciiEqualNoCase(norm, "pdf")) {
