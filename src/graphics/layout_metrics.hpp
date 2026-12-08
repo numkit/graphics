@@ -78,7 +78,7 @@ inline keel::f64 tickLabelRightOverhangPx(keel::StringRef rawLabel,
         dec, fontSizePx, bold, italic, fontFamily);
     keel::f64 rightExt = 0.5 * tw;
     if (keel::is_finite(rotDeg) && keel::abs(rotDeg) > 1e-3) {
-        const keel::f64 rad = rotDeg * (keel::kPi / 180.0);
+        const keel::f64 rad = keel::deg_to_rad(rotDeg);
         const keel::f64 capH = figrender::detail::fontCapHeightPx(
             fontSizePx, bold, italic, fontFamily);
         rightExt = (rotDeg > 0.0 && rotDeg < 180.0)

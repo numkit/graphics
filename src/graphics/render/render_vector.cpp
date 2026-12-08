@@ -16,6 +16,14 @@ namespace {
 
 using detail::Cmd;
 
+keel::String rgbHex(RenderRgb c)
+{
+    return keel::format("#{:02x}{:02x}{:02x}",
+                        keel::as<keel::u32>(c.r),
+                        keel::as<keel::u32>(c.g),
+                        keel::as<keel::u32>(c.b));
+}
+
 bool allFiniteCoords(const Cmd &c) noexcept
 {
     if (c.kind == Cmd::Kind::Text || c.kind == Cmd::Kind::Mark)
@@ -160,7 +168,7 @@ keel::String renderFigureSvg(const FigureState &fig, keel::i32 W, keel::i32 H,
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" "
         "viewBox=\"0 0 {} {}\">\n"
         "<rect width=\"100%\" height=\"100%\" fill=\"{}\"/>\n",
-        W, H, W, H, detail::rgbHex(fig.bgColor));
+        W, H, W, H, rgbHex(fig.bgColor));
 
     for (const Cmd &c : cmds) {
         if (!allFiniteCoords(c))
@@ -191,7 +199,7 @@ keel::String renderFigureSvg(const FigureState &fig, keel::i32 W, keel::i32 H,
                 s.append(" font-weight=\"bold\"");
             if (c.italic)
                 s.append(" font-style=\"italic\"");
-            s.append(" fill=\""); s.append(detail::rgbHex(c.color)); s.push_back('"');
+            s.append(" fill=\""); s.append(rgbHex(c.color)); s.push_back('"');
             const keel::f64 deg = (keel::abs(c.rotDeg) > 1e-3) ? c.rotDeg : (c.rot90 ? 90.0 : 0.0);
             if (keel::abs(deg) > 1e-3) {
                 s.append(" transform=\"rotate(");
@@ -204,8 +212,8 @@ keel::String renderFigureSvg(const FigureState &fig, keel::i32 W, keel::i32 H,
             s.append("</text>\n");
         } else if (c.kind == Cmd::Kind::Mark) {
             const keel::f64 r = keel::max(2.0, c.width * 0.5);
-            const keel::String colHex = detail::rgbHex(c.color);
-            const keel::String fillHex = c.fill ? detail::rgbHex(c.fillColor) : keel::String::from("none");
+            const keel::String colHex = rgbHex(c.color);
+            const keel::String fillHex = c.fill ? rgbHex(c.fillColor) : keel::String::from("none");
             const keel::StringRef strokeStr = c.noEdge ? keel::StringRef("none") : colHex.as_ref();
             const char glyph = detail::canonicalMarkerGlyph(c.text);
 
@@ -266,11 +274,11 @@ keel::String renderFigureSvg(const FigureState &fig, keel::i32 W, keel::i32 H,
             }
             if (c.kind == Cmd::Kind::Poly && c.fill) {
                 s.append("<polygon points=\""); s.append(pts);
-                s.append("\" fill=\""); s.append(detail::rgbHex(c.color));
+                s.append("\" fill=\""); s.append(rgbHex(c.color));
                 s.append("\" stroke=\"none\"/>\n");
             } else {
                 s.append("<polyline points=\""); s.append(pts);
-                s.append("\" fill=\"none\" stroke=\""); s.append(detail::rgbHex(c.color));
+                s.append("\" fill=\"none\" stroke=\""); s.append(rgbHex(c.color));
                 s.append("\" stroke-width=\""); appendFixed(s, c.width);
                 s.push_back('"');
                 if (const char *da = svgDashArray(c.lineStyle)) {

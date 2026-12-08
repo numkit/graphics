@@ -125,7 +125,7 @@ const ClassSchema *schemaByDefaultPrefix(keel::StringRef prefix) noexcept;
 }
 [[nodiscard]] inline bool asciiStartsWithNoCase(keel::StringRef s, keel::StringRef prefix) noexcept
 {
-    return s.size() >= prefix.size() && s.substr(0, prefix.size()).equals_ignore_ascii_case(prefix);
+    return s.starts_with_ignore_ascii_case(prefix);
 }
 
 // Validators / normalizers (throw numkit::Error with numkit:graphics:* ids on invalid input).

@@ -2066,8 +2066,7 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
         ++idx;
     }
 
-    constexpr keel::f64 kPi = 3.14159265358979323846;
-    keel::f64 theta0 = 0.5 * kPi;
+    keel::f64 theta0 = 0.5 * keel::kPi;
     keel::Array<NodeId> created(mr);
     keel::usize labelIdx = 0;
 
@@ -2077,7 +2076,7 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
             continue;
         }
         const keel::f64 frac = vals[i] / denom;
-        const keel::f64 dTheta = 2.0 * kPi * frac;
+        const keel::f64 dTheta = 2.0 * keel::kPi * frac;
         const keel::f64 theta1 = theta0 + dTheta;
         const keel::f64 mid = 0.5 * (theta0 + theta1);
         const keel::f64 offX = explode[i] * keel::cos(mid);
@@ -2350,9 +2349,8 @@ void scene_camlight(keel::ArrayRef<Value> args, keel::usize nargout,
         else if (asciiEqualNoCase(tok, "right"))     { px =  1.0; py = 0.5; pz = 1.0; }
         else if (asciiEqualNoCase(tok, "headlight")) { px =  0.0; py = 0.0; pz = 1.0; }
     } else if (idx + 1 < args.size() && args[idx].isNumeric() && args[idx + 1].isNumeric()) {
-        constexpr keel::f64 kDeg = 3.14159265358979323846 / 180.0;
-        const keel::f64 az = args[idx++].toScalar() * kDeg;
-        const keel::f64 el = args[idx++].toScalar() * kDeg;
+        const keel::f64 az = keel::deg_to_rad(args[idx++].toScalar());
+        const keel::f64 el = keel::deg_to_rad(args[idx++].toScalar());
         px = keel::cos(el) * keel::sin(az);
         py = -keel::cos(el) * keel::cos(az);
         pz = keel::sin(el);

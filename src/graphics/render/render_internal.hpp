@@ -111,14 +111,6 @@ struct Cmd {
     bool rgbDirect = false;
 };
 
-inline keel::String rgbHex(RenderRgb c)
-{
-    return keel::format("#{:02x}{:02x}{:02x}",
-                        keel::as<keel::u32>(c.r),
-                        keel::as<keel::u32>(c.g),
-                        keel::as<keel::u32>(c.b));
-}
-
 inline bool is3dDataset(const RenderDataset &ds) noexcept
 {
     return ds.kind == RenderChartKind::Surface

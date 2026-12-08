@@ -442,10 +442,9 @@ void scene_qqplot(keel::ArrayRef<Value> args, keel::usize nargout,
     for (keel::usize i = 0; i < n; ++i)
         twoP.doubleDataMut()[i] = 2.0 * (keel::as<keel::f64>(i) + 0.5) / keel::as<keel::f64>(n);
     Value xv = builtin::erfcinv(twoP, mr);
-    constexpr keel::f64 kNegSqrt2 = -1.41421356237309504880;
     keel::f64 *xvd = xv.doubleDataMut();
     for (keel::usize i = 0; i < n; ++i)
-        xvd[i] *= kNegSqrt2;
+        xvd[i] *= -keel::kSqrt2;
     Value yv = Value::fromRow(xs.as_ref(), mr);
     const keel::f64 q1 = xs[keel::as<keel::usize>(keel::as<keel::f64>(n - 1) * 0.25)];
     const keel::f64 q3 = xs[keel::as<keel::usize>(keel::as<keel::f64>(n - 1) * 0.75)];
