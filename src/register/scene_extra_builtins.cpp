@@ -14,10 +14,10 @@
 #include <keel/static_array.h>
 #include <keel/string.h>
 
-#include <numkit/builtin/specfun.hpp>
 #include <numkit/core/engine.hpp>
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
+#include <numkit/math.hpp>
 #include <numkit/value/error.hpp>
 
 #include "scene_helpers.hpp"
@@ -441,7 +441,7 @@ void scene_qqplot(keel::ArrayRef<Value> args, keel::usize nargout,
     Value twoP = Value::forDimsUninit(Dims(1, n), ValueType::DOUBLE, mr);
     for (keel::usize i = 0; i < n; ++i)
         twoP.doubleDataMut()[i] = 2.0 * (keel::as<keel::f64>(i) + 0.5) / keel::as<keel::f64>(n);
-    Value xv = builtin::erfcinv(twoP, mr);
+    Value xv = numkit::math::erfcinv(twoP, mr);
     keel::f64 *xvd = xv.doubleDataMut();
     for (keel::usize i = 0; i < n; ++i)
         xvd[i] *= -keel::kSqrt2;

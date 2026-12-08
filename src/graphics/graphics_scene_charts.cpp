@@ -13,9 +13,9 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 
-#include <numkit/builtin/datafun.hpp>
 #include <numkit/graphics/figure_render.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
+#include <numkit/math.hpp>
 #include <numkit/value/error.hpp>
 
 namespace numkit::gfx {
@@ -1157,14 +1157,14 @@ void GraphicsScene::recomputeHistogramBins(NodeId histId, keel::Allocator *mr)
     }
 
     // Build HistBinSpec from current Histogram properties (single source of truth with histcounts).
-    numkit::builtin::HistBinSpec spec;
+    numkit::math::HistBinSpec spec;
     const keel::String bm = getProperty(histId, "BinMethod", res).toString();
-    if (asciiEqualNoCase(bm, "scott"))         spec.method = numkit::builtin::HistBinMethod::Scott;
-    else if (asciiEqualNoCase(bm, "fd"))       spec.method = numkit::builtin::HistBinMethod::Fd;
-    else if (asciiEqualNoCase(bm, "integers")) spec.method = numkit::builtin::HistBinMethod::Integers;
-    else if (asciiEqualNoCase(bm, "sturges"))  spec.method = numkit::builtin::HistBinMethod::Sturges;
-    else if (asciiEqualNoCase(bm, "sqrt"))     spec.method = numkit::builtin::HistBinMethod::Sqrt;
-    else                                       spec.method = numkit::builtin::HistBinMethod::Auto;
+    if (asciiEqualNoCase(bm, "scott"))         spec.method = numkit::math::HistBinMethod::Scott;
+    else if (asciiEqualNoCase(bm, "fd"))       spec.method = numkit::math::HistBinMethod::Fd;
+    else if (asciiEqualNoCase(bm, "integers")) spec.method = numkit::math::HistBinMethod::Integers;
+    else if (asciiEqualNoCase(bm, "sturges"))  spec.method = numkit::math::HistBinMethod::Sturges;
+    else if (asciiEqualNoCase(bm, "sqrt"))     spec.method = numkit::math::HistBinMethod::Sqrt;
+    else                                       spec.method = numkit::math::HistBinMethod::Auto;
 
     if (const Value *nbV = hn->props.get("NumBins"); nbV && nbV->isNumeric() && nbV->toScalar() >= 1.0
         && hn->props.contains("_NumBinsExplicit")) {
@@ -1192,20 +1192,20 @@ void GraphicsScene::recomputeHistogramBins(NodeId histId, keel::Allocator *mr)
         && hn->props.contains("_EdgesExplicit")) {
         edgesVal = *explicitEdges;
     } else {
-        edgesVal = numkit::builtin::histcountsAutoEdges(*dataV, spec, res);
+        edgesVal = numkit::math::histcountsAutoEdges(*dataV, spec, res);
     }
 
     const keel::String normStr = getProperty(histId, "Normalization", res).toString();
-    numkit::builtin::HistNorm norm = numkit::builtin::HistNorm::Count;
+    numkit::math::HistNorm norm = numkit::math::HistNorm::Count;
     bool isPercentage = false;
-    if (asciiEqualNoCase(normStr, "probability"))        norm = numkit::builtin::HistNorm::Probability;
-    else if (asciiEqualNoCase(normStr, "percentage"))  { norm = numkit::builtin::HistNorm::Probability; isPercentage = true; }
-    else if (asciiEqualNoCase(normStr, "countdensity"))  norm = numkit::builtin::HistNorm::CountDensity;
-    else if (asciiEqualNoCase(normStr, "pdf"))           norm = numkit::builtin::HistNorm::Pdf;
-    else if (asciiEqualNoCase(normStr, "cumcount"))      norm = numkit::builtin::HistNorm::CumCount;
-    else if (asciiEqualNoCase(normStr, "cdf"))           norm = numkit::builtin::HistNorm::Cdf;
+    if (asciiEqualNoCase(normStr, "probability"))        norm = numkit::math::HistNorm::Probability;
+    else if (asciiEqualNoCase(normStr, "percentage"))  { norm = numkit::math::HistNorm::Probability; isPercentage = true; }
+    else if (asciiEqualNoCase(normStr, "countdensity"))  norm = numkit::math::HistNorm::CountDensity;
+    else if (asciiEqualNoCase(normStr, "pdf"))           norm = numkit::math::HistNorm::Pdf;
+    else if (asciiEqualNoCase(normStr, "cumcount"))      norm = numkit::math::HistNorm::CumCount;
+    else if (asciiEqualNoCase(normStr, "cdf"))           norm = numkit::math::HistNorm::Cdf;
 
-    Value valsVal = numkit::builtin::histcounts(*dataV, edgesVal, norm, res);
+    Value valsVal = numkit::math::histcounts(*dataV, edgesVal, norm, res);
     if (isPercentage && valsVal.isNumeric()) {
         Value pct = Value::matrix(valsVal.dims().rows(), valsVal.dims().cols(), ValueType::DOUBLE, res);
         keel::ArenaTemp scratch = keel::get_scratch(res);

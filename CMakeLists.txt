@@ -87,7 +87,7 @@ target_include_directories(numkit_graphics
 
 target_link_libraries(numkit_graphics
     PUBLIC numkit
-    PRIVATE keel::font keel::imagefile
+    PRIVATE numkit_math keel::font keel::imagefile
 )
 
 add_library(numkit_graphics_hook OBJECT src/graphics_hook.cpp)

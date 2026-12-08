@@ -20,7 +20,6 @@
 #include <keel/string.h>
 #include <keel/vmath.h>
 
-#include <numkit/builtin/datafun.hpp>
 #include <numkit/core/engine.hpp>
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
