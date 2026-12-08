@@ -1,9 +1,10 @@
 // src/graphics/property_schema.cpp
 //
 // Declarative Handle Graphics property schemas (Root, Figure, Theme, Placeholder),
-// MATLAB-compatible property validators, and factory default values.
+// Reference-compatible property validators, and factory default values.
 
 #include <keel/algo.h>
+#include <keel/arena.h>
 #include <keel/core.h>
 #include <keel/format.h>
 #include <keel/math.h>
@@ -61,7 +62,7 @@ namespace {
 template <keel::usize N>
 inline constexpr keel::usize arrayLen(const char *const (&)[N]) noexcept { return N; }
 
-// ── Shared enum choice tables (verified against MATLAB R2025b) ──────────
+// ── Shared enum choice tables (verified against reference engine) ───────
 
 inline constexpr const char *const kUnitsChoices[] = {
     "inches", "centimeters", "characters", "normalized", "points", "pixels"
@@ -271,28 +272,6 @@ Value makeVec4(keel::f64 a, keel::f64 b, keel::f64 c, keel::f64 d, keel::Allocat
 
 } // anonymous namespace
 
-bool asciiEqualNoCase(keel::StringRef a, keel::StringRef b) noexcept
-{
-    if (a.size() != b.size())
-        return false;
-    for (keel::usize i = 0; i < a.size(); ++i) {
-        if (keel::to_ascii_lower(a[i]) != keel::to_ascii_lower(b[i]))
-            return false;
-    }
-    return true;
-}
-
-bool asciiStartsWithNoCase(keel::StringRef s, keel::StringRef prefix) noexcept
-{
-    if (prefix.size() > s.size())
-        return false;
-    for (keel::usize i = 0; i < prefix.size(); ++i) {
-        if (keel::to_ascii_lower(s[i]) != keel::to_ascii_lower(prefix[i]))
-            return false;
-    }
-    return true;
-}
-
 const PropertySpec *ClassSchema::findExact(keel::StringRef canonical) const noexcept
 {
     for (keel::usize i = 0; i < propCount; ++i) {
@@ -449,11 +428,11 @@ keel::String parseOnOff(const Value &v, keel::StringRef propName)
     if (v.isLogical() && v.numel() == 1)
         return keel::String::from(v.logicalData()[0] != 0 ? "on" : "off");
     if (v.isNumeric() && !v.isComplex() && v.numel() == 1) {
-        const keel::f64 d = v.elemAsDouble(0);
+        const keel::f64 d = v.toScalar();
         if (d == 1.0) return keel::String::from("on");
         if (d == 0.0) return keel::String::from("off");
     }
-    if (v.isChar() || v.isString()) {
+    if (v.isText()) {
         const keel::String s = v.toString();
         if (asciiEqualNoCase(s, "on"))  return keel::String::from("on");
         if (asciiEqualNoCase(s, "off")) return keel::String::from("off");
@@ -470,10 +449,12 @@ Value parseColorSpec(const Value &v, bool allowNone, bool allowAuto,
             auto msg = keel::format("Property '{}' RGB triplet must have 3 elements in [0, 1].", propName);
             throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:InvalidColor");
         }
-        const keel::f64 r = v.elemAsDouble(0);
-        const keel::f64 g = v.elemAsDouble(1);
-        const keel::f64 b = v.elemAsDouble(2);
-        const keel::f64 a = (v.numel() == 4) ? v.elemAsDouble(3) : 1.0;
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
+        const keel::f64 r = dv[0];
+        const keel::f64 g = dv[1];
+        const keel::f64 b = dv[2];
+        const keel::f64 a = (v.numel() == 4) ? dv[3] : 1.0;
         if (!keel::is_finite(r) || !keel::is_finite(g) || !keel::is_finite(b) || !keel::is_finite(a)
             || r < 0.0 || r > 1.0 || g < 0.0 || g > 1.0 || b < 0.0 || b > 1.0 || a < 0.0 || a > 1.0) {
             auto msg = keel::format("Property '{}' RGB values must be in range [0, 1].", propName);
@@ -481,7 +462,7 @@ Value parseColorSpec(const Value &v, bool allowNone, bool allowAuto,
         }
         return makeRgb(r, g, b, mr);
     }
-    if (v.isChar() || v.isString()) {
+    if (v.isText()) {
         const keel::String s = v.toString();
         if (allowNone && asciiEqualNoCase(s, "none"))
             return Value::fromString("none", mr);
@@ -557,7 +538,7 @@ keel::String matchEnumChoice(const Value &v,
                              keel::usize choiceCount,
                              keel::StringRef propName)
 {
-    if (!v.isChar() && !v.isString()) {
+    if (!v.isText()) {
         auto msg = keel::format("Property '{}' requires a character vector or string scalar.", propName);
         throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:InvalidEnum");
     }
@@ -606,7 +587,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
 {
     switch (spec.kind) {
     case PropKind::DoubleScalar: {
-        if ((v.isChar() || v.isString()) && spec.enumCount > 0 && spec.enumChoices != nullptr) {
+        if (v.isText() && spec.enumCount > 0 && spec.enumChoices != nullptr) {
             keel::String s = matchEnumChoice(v, spec.enumChoices, spec.enumCount, spec.name);
             return Value::fromString(s, mr);
         }
@@ -614,7 +595,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
             auto msg = keel::format("Property '{}' must be a real numeric scalar.", spec.name);
             throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:InvalidScalar");
         }
-        return Value::scalar(v.elemAsDouble(0), mr);
+        return Value::scalar(v.toScalar(), mr);
     }
     case PropKind::DoubleVec: {
         if (!v.isNumeric() || v.isComplex() || (spec.vecLen > 0 && v.numel() != spec.vecLen)) {
@@ -624,9 +605,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
         }
         const keel::usize n = v.numel();
         Value out = Value::matrix(1, n, ValueType::DOUBLE, mr);
-        keel::f64 *dst = out.doubleDataMut();
-        for (keel::usize i = 0; i < n; ++i)
-            dst[i] = v.elemAsDouble(i);
+        v.copyAsDouble(out.doubleDataMut());
         return out;
     }
     case PropKind::DoubleMatrix: {
@@ -648,9 +627,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
         const keel::usize r = v.dims().rows();
         const keel::usize c = v.dims().cols();
         Value out = Value::matrix(r, c, ValueType::DOUBLE, mr);
-        keel::f64 *dst = out.doubleDataMut();
-        for (keel::usize i = 0; i < r * c; ++i)
-            dst[i] = v.elemAsDouble(i);
+        v.copyAsDouble(out.doubleDataMut());
         return out;
     }
     case PropKind::DoubleArray: {
@@ -674,11 +651,8 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
             return v;
         if (keel::StringRef(spec.name) == "CData" && v.dims().ndim() >= 3)
             return v;
-        const keel::usize n = v.numel();
         Value out = Value::matrixUninit(v.dims().rows(), v.dims().cols(), ValueType::DOUBLE, mr);
-        keel::f64 *dst = out.doubleDataMut();
-        for (keel::usize i = 0; i < n; ++i)
-            dst[i] = v.elemAsDouble(i);
+        v.copyAsDouble(out.doubleDataMut());
         return out;
     }
     case PropKind::OnOff: {
@@ -693,7 +667,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
     case PropKind::ColorOrNone:
     case PropKind::ColorOrAuto:
     case PropKind::ColorOrAutoNone: {
-        if ((v.isChar() || v.isString()) && spec.enumCount > 0 && spec.enumChoices != nullptr) {
+        if (v.isText() && spec.enumCount > 0 && spec.enumChoices != nullptr) {
             const keel::String s = v.toString();
             for (keel::usize i = 0; i < spec.enumCount; ++i) {
                 if (asciiEqualNoCase(spec.enumChoices[i], s))
@@ -707,22 +681,24 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
     case PropKind::String: {
         if (v.isEmpty() && v.isNumeric())
             return Value::fromString("", mr);
-        if (!v.isChar() && !v.isString()) {
+        if (!v.isText()) {
             auto msg = keel::format("Property '{}' must be text (char vector or string).", spec.name);
             throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:InvalidString");
         }
         return Value::fromString(v.toString(), mr);
     }
     case PropKind::StringOrCellStr: {
-        if (v.isChar() || v.isString() || v.isCell())
+        if (v.isText() || v.isCell())
             return v;
         if (v.isEmpty() && v.isNumeric())
             return Value::fromString("", mr);
         if (v.isNumeric() && !v.isComplex()) {
             const keel::usize n = v.numel();
             Value cell = Value::cell(n, 1, mr);
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
             for (keel::usize i = 0; i < n; ++i) {
-                keel::String s = keel::format("{:.6g}", v.elemAsDouble(i));
+                keel::String s = keel::format("{:.6g}", dv[i]);
                 cell.cellAt(i) = Value::fromString(s, mr);
             }
             return cell;
@@ -733,7 +709,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
     case PropKind::Callback: {
         if (v.isEmpty() && (v.isNumeric() || v.isChar() || v.isCell()))
             return Value::fromString("", mr);
-        if (v.isChar() || v.isString())
+        if (v.isText())
             return Value::fromString(v.toString(), mr);
         if (v.isFuncHandle() || v.isCell())
             return v;

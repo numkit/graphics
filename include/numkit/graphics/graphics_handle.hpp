@@ -1,4 +1,5 @@
-// include/numkit/graphics/graphics_handle.hpp
+/// @file graphics_handle.hpp
+/// @ingroup group_graphics
 //
 // Graphics-handle object payload — the Value-side half of the handle
 // registry (bugs/closed/graphics/plot-family-no-return-value.md).
@@ -9,7 +10,7 @@
 // value layer, so three consumers can share it without layering knots:
 //   • the graphics plot bodies (core-free, e.g. close(figureHandle)),
 //   • the bundle install hub (graphics_library.cpp — accessor layer),
-//   • the builtin layer (general_reg.cpp — unified delete dispatch).
+//   • the builtin layer (general builtins — unified delete dispatch).
 #pragma once
 
 #include <keel/core.h>
@@ -43,10 +44,10 @@ struct GraphicsHandlePayload : public NativePayload
 };
 
 // Registry id of a graphics-handle Value, or -1 when `v` is not one.
-// Payload-based (not class-name-based): class(h) reports the MATLAB
+// Payload-based (not class-name-based): class(h) reports the reference-engine
 // class (matlab.graphics.chart.primitive.Line, …), so the class name is
 // NOT a discriminator — the payload is.
-inline keel::i32 graphicsHandleIdOf(const Value &v)
+[[nodiscard]] inline keel::i32 graphicsHandleIdOf(const Value &v)
 {
     if (!v.isObject() || v.objectCount() == 0)
         return -1;
@@ -57,7 +58,7 @@ inline keel::i32 graphicsHandleIdOf(const Value &v)
     return p ? p->handleId : -1;
 }
 
-inline bool isSceneGraphicsHandle(const Value &v)
+[[nodiscard]] inline bool isSceneGraphicsHandle(const Value &v)
 {
     if (!v.isObject() || v.objectCount() == 0)
         return false;
@@ -84,9 +85,9 @@ inline bool graphicsHandleAt(const Value &v, keel::usize idx,
     return true;
 }
 
-// Handle object Value wrapping registry id `id` with MATLAB class name
+// Handle object Value wrapping registry id `id` with reference-engine class name
 // `className` (that string is what class()/isa() report).
-inline Value makeGraphicsHandleValue(keel::StringRef className, keel::i32 id,
+[[nodiscard]] inline Value makeGraphicsHandleValue(keel::StringRef className, keel::i32 id,
                                      keel::Allocator *mr = nullptr)
 {
     auto *res = mr ? mr : keel::default_allocator();
@@ -98,7 +99,7 @@ inline Value makeGraphicsHandleValue(keel::StringRef className, keel::i32 id,
     return Value::object(className, keel::move(st), /*isHandle=*/true, res);
 }
 
-inline Value makeGraphicsHandleValue(keel::StringRef className, keel::i32 id,
+[[nodiscard]] inline Value makeGraphicsHandleValue(keel::StringRef className, keel::i32 id,
                                      keel::i32 numericVal,
                                      keel::Allocator *mr = nullptr)
 {

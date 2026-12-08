@@ -29,7 +29,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/value.hpp>
 
-#include "scene_reg_helpers.hpp"
+#include "scene_helpers.hpp"
 
 namespace numkit::gfx::detail {
 
@@ -37,7 +37,7 @@ namespace {
 
 bool valuesEqualForFind(const Value &a, const Value &b)
 {
-    if ((a.isChar() || a.isString()) && (b.isChar() || b.isString()))
+    if (a.isText() && b.isText())
         return a.toString() == b.toString();
     if (a.isNumeric() && b.isNumeric()) {
         if (a.dims() != b.dims()) return false;
@@ -98,7 +98,7 @@ void applyNameValuePairs(GraphicsScene &scene, NodeId id,
             throw Error("Graphics property Name-Value arguments must appear in pairs.",
                         0, 0, "set", "", "numkit:graphics:InvalidNameValue");
         }
-        if (!args[i].isChar() && !args[i].isString()) {
+        if (!args[i].isText()) {
             throw Error("Property name must be a character vector or string.",
                         0, 0, "set", "", "numkit:graphics:InvalidPropName");
         }
@@ -235,6 +235,8 @@ keel::String sceneDispText(Engine &engine, const Value &self)
         const Value nameV = scene.getProperty(id, "Name");
         const Value posV = scene.getProperty(id, "Position");
         const Value visV = scene.getProperty(id, "Visible");
+        keel::ArenaTemp scratch = keel::get_scratch(engine.allocator());
+        const keel::ArrayRef<keel::f64> pos = posV.viewDouble(scratch);
         keel::String numStr = numV.isEmpty() ? keel::String::from("[]")
                                              : keel::format("{}", keel::as<keel::i32>(numV.toScalar()));
         return keel::format(
@@ -245,19 +247,20 @@ keel::String sceneDispText(Engine &engine, const Value &self)
             "    Position: [{:.4g} {:.4g} {:.4g} {:.4g}]\n"
             "     Visible: '{}'\n",
             numStr, numStr, nameV.toString(),
-            posV.elemAsDouble(0), posV.elemAsDouble(1),
-            posV.elemAsDouble(2), posV.elemAsDouble(3),
+            pos[0], pos[1], pos[2], pos[3],
             visV.toString());
     }
     if (n->classId == ClassId::Root) {
         const Value szV = scene.getProperty(id, "ScreenSize");
+        keel::ArenaTemp scratch = keel::get_scratch(engine.allocator());
+        const keel::ArrayRef<keel::f64> sz = szV.viewDouble(scratch);
         return keel::format(
             "  Graphics Root with properties:\n\n"
             "      CurrentFigure: [{}]\n"
             "         ScreenSize: [{:.4g} {:.4g} {:.4g} {:.4g}]\n"
             "  ShowHiddenHandles: '{}'\n",
             scene.currentFigureId() != kInvalidNodeId ? "1x1 Figure" : "0x0 GraphicsPlaceholder",
-            szV.elemAsDouble(0), szV.elemAsDouble(1), szV.elemAsDouble(2), szV.elemAsDouble(3),
+            sz[0], sz[1], sz[2], sz[3],
             scene.getProperty(id, "ShowHiddenHandles").toString());
     }
     if (n->classId == ClassId::Theme) {
@@ -271,6 +274,9 @@ keel::String sceneDispText(Engine &engine, const Value &self)
     if (n->classId == ClassId::Axes) {
         const Value xl = scene.getProperty(id, "XLim");
         const Value yl = scene.getProperty(id, "YLim");
+        keel::ArenaTemp scratch = keel::get_scratch(engine.allocator());
+        const keel::ArrayRef<keel::f64> xv = xl.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> yv = yl.viewDouble(scratch);
         return keel::format(
             "  Axes with properties:\n\n"
             "             XLim: [{:.4g} {:.4g}]\n"
@@ -278,8 +284,7 @@ keel::String sceneDispText(Engine &engine, const Value &self)
             "           XScale: '{}'\n"
             "           YScale: '{}'\n"
             "         NextPlot: '{}'\n",
-            xl.elemAsDouble(0), xl.elemAsDouble(1),
-            yl.elemAsDouble(0), yl.elemAsDouble(1),
+            xv[0], xv[1], yv[0], yv[1],
             scene.getProperty(id, "XScale").toString(),
             scene.getProperty(id, "YScale").toString(),
             scene.getProperty(id, "NextPlot").toString());
@@ -395,8 +400,8 @@ void registerOneSceneClass(Engine &engine, ClassId cid)
 
 // ── Scene Builtins ──────────────────────────────────────────────────────
 
-void figure_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                      keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_figure(keel::ArrayRef<Value> args, keel::usize nargout,
+                  keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -404,7 +409,7 @@ void figure_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     NodeId fid = kInvalidNodeId;
     keel::usize nvStart = 0;
 
-    if (args.empty() || args[0].isChar() || args[0].isString() || args[0].isStruct()) {
+    if (args.empty() || args[0].isText() || args[0].isStruct()) {
         fid = scene.createFigure();
         nvStart = 0;
     } else if (NodeId existingId = kInvalidNodeId; extractSceneHandle(args[0], existingId)) {
@@ -416,7 +421,7 @@ void figure_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
         fid = existingId;
         nvStart = 1;
     } else if (args[0].isNumeric() && !args[0].isComplex() && args[0].numel() == 1) {
-        const keel::f64 raw = args[0].elemAsDouble(0);
+        const keel::f64 raw = args[0].toScalar();
         if (!keel::is_finite(raw) || raw < 1.0 || raw != keel::floor(raw)) {
             throw Error("figure: figure number must be a positive integer.",
                         0, 0, "figure", "", "numkit:graphics:InvalidFigureNumber");
@@ -434,8 +439,8 @@ void figure_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(fid, mr) : Value();
 }
 
-void gcf_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                   keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_gcf(keel::ArrayRef<Value> args, keel::usize,
+               keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 0, 0, "gcf");
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
@@ -444,28 +449,37 @@ void gcf_scene_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = scene.makeHandleValue(fid, mr);
 }
 
-void groot_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                     keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_groot(keel::ArrayRef<Value> args, keel::usize,
+                 keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 0, 0, "groot");
     outs[0] = numkit::gfx::scene(coreEngine(ctx)).makeHandleValue(kRootNodeId, ctx.engine->allocator());
 }
 
-void gobjects_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                        keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_gobjects(keel::ArrayRef<Value> args, keel::usize,
+                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();
     keel::usize r = 1, c = 1;
     if (args.size() == 1 && args[0].isNumeric()) {
-        if (args[0].numel() == 1) {
-            r = c = keel::as<keel::usize>(keel::max(0.0, args[0].elemAsDouble(0)));
-        } else if (args[0].numel() >= 2) {
-            r = keel::as<keel::usize>(keel::max(0.0, args[0].elemAsDouble(0)));
-            c = keel::as<keel::usize>(keel::max(0.0, args[0].elemAsDouble(1)));
+        if (args[0].numel() == 1 && !args[0].isComplex()) {
+            r = c = keel::as<keel::usize>(keel::max(0.0, args[0].toScalar()));
+        } else if (args[0].numel() >= 1) {
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const keel::ArrayRef<keel::f64> dv = args[0].viewDouble(scratch);
+            r = keel::as<keel::usize>(keel::max(0.0, dv[0]));
+            c = (dv.size() >= 2) ? keel::as<keel::usize>(keel::max(0.0, dv[1])) : r;
         }
     } else if (args.size() >= 2 && args[0].isNumeric() && args[1].isNumeric()) {
-        r = keel::as<keel::usize>(keel::max(0.0, args[0].elemAsDouble(0)));
-        c = keel::as<keel::usize>(keel::max(0.0, args[1].elemAsDouble(0)));
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::f64 rVal = (!args[0].isComplex() && args[0].numel() == 1)
+                                   ? args[0].toScalar()
+                                   : (args[0].numel() >= 1 ? args[0].viewDouble(scratch)[0] : 0.0);
+        const keel::f64 cVal = (!args[1].isComplex() && args[1].numel() == 1)
+                                   ? args[1].toScalar()
+                                   : (args[1].numel() >= 1 ? args[1].viewDouble(scratch)[0] : 0.0);
+        r = keel::as<keel::usize>(keel::max(0.0, rVal));
+        c = keel::as<keel::usize>(keel::max(0.0, cVal));
     }
     auto *res = mr ? mr : keel::default_allocator();
     const keel::usize n = r * c;
@@ -484,8 +498,8 @@ void gobjects_scene_reg(keel::ArrayRef<Value> args, keel::usize,
                                  /*isHandle=*/true, res);
 }
 
-void clf_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                   keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_clf(keel::ArrayRef<Value> args, keel::usize nargout,
+               keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -498,11 +512,18 @@ void clf_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
             targetFig = hid;
             ++idx;
         } else if (args[idx].isNumeric() && args[idx].numel() == 1) {
-            targetFig = scene.findFigureByNumber(keel::as<keel::i32>(args[idx].elemAsDouble(0)));
+            keel::f64 figNum = 0.0;
+            if (!args[idx].isComplex()) {
+                figNum = args[idx].toScalar();
+            } else {
+                keel::ArenaTemp scratch = keel::get_scratch(mr);
+                figNum = args[idx].viewDouble(scratch)[0];
+            }
+            targetFig = scene.findFigureByNumber(keel::as<keel::i32>(figNum));
             ++idx;
         }
     }
-    if (idx < args.size() && (args[idx].isChar() || args[idx].isString())) {
+    if (idx < args.size() && args[idx].isText()) {
         if (asciiEqualNoCase(args[idx].toString(), "reset"))
             doReset = true;
     }
@@ -513,8 +534,8 @@ void clf_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(targetFig, mr) : Value();
 }
 
-void close_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                     keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_close(keel::ArrayRef<Value> args, keel::usize nargout,
+                 keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -527,13 +548,13 @@ void close_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
         return;
     }
 
-    if (args[0].isChar() || args[0].isString()) {
+    if (args[0].isText()) {
         const keel::String tok = args[0].toString();
         if (asciiEqualNoCase(tok, "all")) {
             bool hidden = false;
             bool force = false;
             for (keel::usize i = 1; i < args.size(); ++i) {
-                if (!args[i].isChar() && !args[i].isString()) continue;
+                if (!args[i].isText()) continue;
                 const keel::String opt = args[i].toString();
                 if (asciiEqualNoCase(opt, "hidden")) hidden = true;
                 if (asciiEqualNoCase(opt, "force"))  force = true;
@@ -569,8 +590,10 @@ void close_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 
     if (args[0].isNumeric()) {
-        for (keel::usize k = 0; k < args[0].numel(); ++k) {
-            const keel::i32 num = keel::as<keel::i32>(args[0].elemAsDouble(k));
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> nums = args[0].viewDouble(scratch);
+        for (keel::usize k = 0; k < nums.size(); ++k) {
+            const keel::i32 num = keel::as<keel::i32>(nums[k]);
             const NodeId fid = scene.findFigureByNumber(num);
             if (fid != kInvalidNodeId)
                 scene.closeFigure(fid, false);
@@ -579,15 +602,15 @@ void close_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? Value::scalar(1.0, mr) : Value();
 }
 
-void allchild_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                        keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_allchild(keel::ArrayRef<Value> args, keel::usize,
+                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 1, 1, "allchild");
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
 
     NodeId id = kInvalidNodeId;
-    if (args[0].isNumeric() && args[0].numel() == 1 && args[0].elemAsDouble(0) == 0.0) {
+    if (args[0].isNumeric() && !args[0].isComplex() && args[0].numel() == 1 && args[0].toScalar() == 0.0) {
         id = kRootNodeId;
     } else if (!extractSceneHandle(args[0], id)) {
         outs[0] = scene.makeEmptyPlaceholder(mr);
@@ -597,8 +620,8 @@ void allchild_scene_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = scene.makeHandleColumn(kids.as_ref(), mr);
 }
 
-void ancestor_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                        keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_ancestor(keel::ArrayRef<Value> args, keel::usize,
+                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 3, "ancestor");
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
@@ -610,7 +633,7 @@ void ancestor_scene_reg(keel::ArrayRef<Value> args, keel::usize,
         return;
     }
     keel::Array<keel::String> types(mr);
-    if (args[1].isChar() || args[1].isString()) {
+    if (args[1].isText()) {
         types.push_back(args[1].toString());
     } else if (args[1].isCell()) {
         for (keel::usize i = 0; i < args[1].numel(); ++i)
@@ -620,7 +643,7 @@ void ancestor_scene_reg(keel::ArrayRef<Value> args, keel::usize,
                     0, 0, "ancestor", "", "numkit:graphics:InvalidArgument");
     }
     bool toplevel = false;
-    if (args.size() == 3 && (args[2].isChar() || args[2].isString())) {
+    if (args.size() == 3 && args[2].isText()) {
         if (asciiEqualNoCase(args[2].toString(), "toplevel"))
             toplevel = true;
     }
@@ -628,15 +651,15 @@ void ancestor_scene_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = scene.makeHandleValue(hit, mr);
 }
 
-void copyobj_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_copyobj(keel::ArrayRef<Value> args, keel::usize,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 2, "copyobj");
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
 
     NodeId parentId = kInvalidNodeId;
-    if (args[1].isNumeric() && args[1].numel() == 1 && args[1].elemAsDouble(0) == 0.0) {
+    if (args[1].isNumeric() && !args[1].isComplex() && args[1].numel() == 1 && args[1].toScalar() == 0.0) {
         parentId = kRootNodeId;
     } else if (!extractSceneHandle(args[1], parentId)) {
         throw Error("copyobj: second argument must be a valid parent graphics handle.",
@@ -663,8 +686,8 @@ void copyobj_scene_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = scene.makeHandleValue(scene.copyNode(srcId, parentId), mr);
 }
 
-void reset_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                     keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_reset(keel::ArrayRef<Value> args, keel::usize,
+                 keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 1, 1, "reset");
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
@@ -691,12 +714,12 @@ bool trySceneGet(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, Call
     auto *mr = ctx.engine->allocator();
 
     // Numeric 0 == groot
-    if (args[0].isNumeric() && args[0].numel() == 1 && args[0].elemAsDouble(0) == 0.0) {
+    if (args[0].isNumeric() && !args[0].isComplex() && args[0].numel() == 1 && args[0].toScalar() == 0.0) {
         if (args.size() == 1) {
             outs[0] = scene.getAllPropertiesStruct(kRootNodeId, mr);
             return true;
         }
-        if (args[1].isChar() || args[1].isString()) {
+        if (args[1].isText()) {
             outs[0] = scene.getProperty(kRootNodeId, args[1].toString(), mr);
             return true;
         }
@@ -730,7 +753,7 @@ bool trySceneGet(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, Call
             outs[0] = scene.getAllPropertiesStruct(id, mr);
             return true;
         }
-        if (args[1].isChar() || args[1].isString()) {
+        if (args[1].isText()) {
             outs[0] = scene.getProperty(id, args[1].toString(), mr);
             return true;
         }
@@ -751,7 +774,7 @@ bool trySceneGet(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, Call
         throw Error("get: single-argument struct form requires a scalar handle.",
                     0, 0, "get", "", "numkit:graphics:NonScalarHandle");
     }
-    if (args[1].isChar() || args[1].isString()) {
+    if (args[1].isText()) {
         const keel::String prop = args[1].toString();
         Value res = Value::cell(nObjs, 1, mr);
         for (keel::usize i = 0; i < nObjs; ++i) {
@@ -799,7 +822,7 @@ bool trySceneSet(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 
     keel::Array<NodeId> targets(mr);
-    if (args[0].isNumeric() && args[0].numel() == 1 && args[0].elemAsDouble(0) == 0.0) {
+    if (args[0].isNumeric() && !args[0].isComplex() && args[0].numel() == 1 && args[0].toScalar() == 0.0) {
         targets.push_back(kRootNodeId);
     } else if (isSceneGraphicsHandle(args[0])) {
         const keel::usize nObjs = args[0].objectCount();
@@ -834,7 +857,7 @@ bool trySceneSet(keel::ArrayRef<Value> args, keel::usize nargout,
         }
         return true;
     }
-    if (args.size() == 2 && (args[1].isChar() || args[1].isString())) {
+    if (args.size() == 2 && args[1].isText()) {
         if (targets.size() != 1)
             throw Error("set: query form requires a scalar handle.", 0, 0, "set", "", "numkit:graphics:NonScalarHandle");
         Value spec = scene.getSettableSpec(targets[0], args[1].toString(), true, mr);
@@ -921,7 +944,7 @@ bool trySceneIsGraphics(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> out
         return false;
 
     const auto &scene = numkit::gfx::scene(coreEngine(ctx));
-    const bool checkType = (args.size() >= 2 && (args[1].isChar() || args[1].isString()));
+    const bool checkType = (args.size() >= 2 && args[1].isText());
     const keel::String wantType = checkType ? args[1].toString() : keel::String{};
     const keel::usize n = args[0].objectCount();
     Value res = Value::matrix(args[0].dims().rows(), args[0].dims().cols(), ValueType::LOGICAL, mr);
@@ -955,7 +978,7 @@ bool trySceneIsHandle(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs,
 {
     if (args.empty())
         return false;
-    if (args[0].isNumeric() && args[0].numel() == 1 && args[0].elemAsDouble(0) == 0.0) {
+    if (args[0].isNumeric() && !args[0].isComplex() && args[0].numel() == 1 && args[0].toScalar() == 0.0) {
         outs[0] = Value::logicalScalar(true, ctx.engine->allocator());
         return true;
     }
@@ -971,7 +994,7 @@ bool trySceneFind(keel::ArrayRef<Value> args, bool includeHidden,
     keel::Array<NodeId> roots(mr);
     keel::usize idx = 0;
     if (!args.empty()) {
-        if (args[0].isNumeric() && args[0].numel() == 1 && args[0].elemAsDouble(0) == 0.0) {
+        if (args[0].isNumeric() && !args[0].isComplex() && args[0].numel() == 1 && args[0].toScalar() == 0.0) {
             roots.push_back(kRootNodeId);
             idx = 1;
         } else if (isSceneGraphicsHandle(args[0])) {
@@ -1003,7 +1026,7 @@ bool trySceneFind(keel::ArrayRef<Value> args, bool includeHidden,
     keel::u8 nextOp = 0;
 
     while (idx < args.size()) {
-        if (!args[idx].isChar() && !args[idx].isString()) {
+        if (!args[idx].isText()) {
             ++idx;
             continue;
         }
@@ -1104,7 +1127,7 @@ bool trySceneFind(keel::ArrayRef<Value> args, bool includeHidden,
             case TermKind::PropRegexp:
                 if (scene.hasProperty(nid, t.name)) {
                     const Value actual = scene.getProperty(nid, t.name, mr);
-                    if (actual.isChar() || actual.isString())
+                    if (actual.isText())
                         ok = matchSimpleRegex(actual.toString(), t.want.toString());
                 }
                 break;
@@ -1165,23 +1188,19 @@ void registerSceneGraphics(Engine &engine)
     registerOneSceneClass(engine, ClassId::FunctionLine);
     registerOneSceneClass(engine, ClassId::ParameterizedFunctionLine);
 
-    auto regBoth = [&](const char *sub, const char *name, BuiltinFn fn) {
-        engine.registerFunction("", name, fn);
-        keel::SmallString<64> ns("graphics.");
-        ns.append(sub);
-        engine.registerFunction(ns, name, fn);
+    constexpr SceneBuiltinEntry kSceneEntries[] = {
+        {"layout", "figure",   &scene_figure},
+        {"layout", "gcf",      &scene_gcf},
+        {"layout", "clf",      &scene_clf},
+        {"layout", "close",    &scene_close},
+        {"handle", "groot",    &scene_groot},
+        {"handle", "gobjects", &scene_gobjects},
+        {"handle", "allchild", &scene_allchild},
+        {"handle", "ancestor", &scene_ancestor},
+        {"handle", "copyobj",  &scene_copyobj},
+        {"handle", "reset",    &scene_reset},
     };
-
-    regBoth("layout", "figure",   &figure_scene_reg);
-    regBoth("layout", "gcf",      &gcf_scene_reg);
-    regBoth("layout", "clf",      &clf_scene_reg);
-    regBoth("layout", "close",    &close_scene_reg);
-    regBoth("handle", "groot",    &groot_scene_reg);
-    regBoth("handle", "gobjects", &gobjects_scene_reg);
-    regBoth("handle", "allchild", &allchild_scene_reg);
-    regBoth("handle", "ancestor", &ancestor_scene_reg);
-    regBoth("handle", "copyobj",  &copyobj_scene_reg);
-    regBoth("handle", "reset",    &reset_scene_reg);
+    registerSceneEntries(engine, kSceneEntries);
 
     registerSceneAxesBuiltins(engine);
     registerSceneChartsBuiltins(engine);

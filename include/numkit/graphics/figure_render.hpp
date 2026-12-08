@@ -10,6 +10,7 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <numkit/graphics/figure_render_state.hpp>
+#include <numkit/graphics/graphics_scene.hpp>
 
 namespace numkit {
 namespace figrender {
@@ -35,4 +36,14 @@ keel::String renderFigurePdf(const FigureState &fig, keel::i32 W, keel::i32 H);
 keel::Array<keel::u8> renderFigureRgb(const FigureState &fig, keel::i32 W, keel::i32 H);
 
 } // namespace figrender
+
+namespace gfx {
+
+bool projectSceneFigureToRenderState(const GraphicsScene &scene,
+                                     NodeId figId,
+                                     FigureState &out,
+                                     keel::Allocator *mr = nullptr);
+
+} // namespace gfx
+
 } // namespace numkit

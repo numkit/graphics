@@ -192,7 +192,7 @@ public:
     // ── Phase 3: Chart Primitives, Annotations & Live Auto-Limits ───────
     static bool isChartClass(ClassId cls) noexcept;
     NodeId prepareAxesForPlot(NodeId axId = kInvalidNodeId, bool resetIfReplace = true, bool is3D = false);
-    Value nextSeriesColor(NodeId axId, keel::i32 &seriesIdxOut, keel::Allocator *mr = nullptr);
+    [[nodiscard]] Value nextSeriesColor(NodeId axId, keel::i32 &seriesIdxOut, keel::Allocator *mr = nullptr);
     NodeId createChartNode(ClassId cls, NodeId parentId = kInvalidNodeId, bool consumeSeriesColor = true);
     void recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr = nullptr);
     void recomputeBarEndPoints(NodeId axId, keel::Allocator *mr = nullptr);
@@ -218,10 +218,10 @@ public:
     NodeId ancestor(NodeId id, keel::ArrayRef<keel::String> types, bool toplevel) const;
 
     // ── Property get / set / defaults / struct ──────────────────────────
-    Value getProperty(NodeId id, keel::StringRef rawProp, keel::Allocator *mr = nullptr) const;
+    [[nodiscard]] Value getProperty(NodeId id, keel::StringRef rawProp, keel::Allocator *mr = nullptr) const;
     void setProperty(NodeId id, keel::StringRef rawProp, const Value &val, keel::Allocator *mr = nullptr);
-    Value getAllPropertiesStruct(NodeId id, keel::Allocator *mr = nullptr) const;
-    Value getSettableSpec(NodeId id, keel::StringRef rawProp, bool hasProp, keel::Allocator *mr = nullptr) const;
+    [[nodiscard]] Value getAllPropertiesStruct(NodeId id, keel::Allocator *mr = nullptr) const;
+    [[nodiscard]] Value getSettableSpec(NodeId id, keel::StringRef rawProp, bool hasProp, keel::Allocator *mr = nullptr) const;
     bool hasProperty(NodeId id, keel::StringRef rawProp) const noexcept;
     keel::f64 fontContainerHeightPt(NodeId id, keel::Allocator *mr = nullptr) const;
     keel::f64 fontSizeInPoints(NodeId id, keel::Allocator *mr = nullptr) const;
@@ -229,9 +229,9 @@ public:
                                           keel::StringRef toUnits, keel::f64 containerHeightPt) noexcept;
 
     // Build a Value wrapping `id` (or 0x0 GraphicsPlaceholder for kInvalidNodeId).
-    Value makeHandleValue(NodeId id, keel::Allocator *mr = nullptr) const;
-    Value makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocator *mr = nullptr) const;
-    Value makeEmptyPlaceholder(keel::Allocator *mr = nullptr) const;
+    [[nodiscard]] Value makeHandleValue(NodeId id, keel::Allocator *mr = nullptr) const;
+    [[nodiscard]] Value makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocator *mr = nullptr) const;
+    [[nodiscard]] Value makeEmptyPlaceholder(keel::Allocator *mr = nullptr) const;
 
     // ── Change log / GUI observer API ───────────────────────────────────
     keel::u64 generation() const noexcept { return generation_; }
@@ -264,7 +264,7 @@ private:
                          ClassId &targetClassOut,
                          const PropertySpec *&specOut,
                          keel::String &canonKeyOut) const noexcept;
-    Value resolveDefault(NodeId startNode, ClassId targetClass,
+    [[nodiscard]] Value resolveDefault(NodeId startNode, ClassId targetClass,
                          const PropertySpec &spec, keel::Allocator *mr = nullptr) const;
 
     void emitEvent(SceneEventKind kind, NodeId nodeId, NodeId auxId = kInvalidNodeId,
@@ -272,7 +272,7 @@ private:
     void syncAxesToRuler(NodeId axId, char axisChar, keel::StringRef axProp, const Value &val, keel::Allocator *mr = nullptr);
     void syncRulerToAxes(NodeId rulerId, keel::StringRef rulerProp, const Value &val, keel::Allocator *mr = nullptr);
     void computeAxesPlotBoxPt(NodeId axId, keel::f64 &plotWOut, keel::f64 &plotHOut, keel::Allocator *mr = nullptr) const;
-    Value computeAxesTightInsetNormalized(NodeId axId, keel::Allocator *mr = nullptr) const;
+    [[nodiscard]] Value computeAxesTightInsetNormalized(NodeId axId, keel::Allocator *mr = nullptr) const;
     void recomputeAutoTicksForAxis(NodeId axId, char axisChar, keel::Allocator *mr = nullptr);
     void adjustAxesPositionForDecorations(NodeId axId, keel::Allocator *mr = nullptr);
     void refreshAutoLegendString(NodeId axId, keel::Allocator *mr = nullptr);

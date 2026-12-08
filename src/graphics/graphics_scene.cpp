@@ -3,6 +3,7 @@
 // Model-first Handle Graphics scene graph (DOM) implementation.
 
 #include <keel/algo.h>
+#include <keel/arena.h>
 #include <keel/core.h>
 #include <keel/format.h>
 #include <keel/math.h>
@@ -647,7 +648,7 @@ bool GraphicsScene::showHiddenHandles() const noexcept
     if (!root)
         return false;
     if (const Value *v = root->props.get("ShowHiddenHandles")) {
-        if (v->isChar() || v->isString())
+        if (v->isText())
             return asciiEqualNoCase(v->toString(), "on");
     }
     return false;
@@ -661,7 +662,7 @@ bool GraphicsScene::isHandleVisible(NodeId id) const noexcept
     if (!n)
         return false;
     if (const Value *v = n->props.get("HandleVisibility")) {
-        if (v->isChar() || v->isString())
+        if (v->isText())
             return asciiEqualNoCase(v->toString(), "on");
     }
     // Check inherited defaultHandleVisibility on ancestors.
@@ -675,7 +676,7 @@ bool GraphicsScene::isHandleVisible(NodeId id) const noexcept
             const GraphicsNode *anc = findNode(cur);
             if (!anc) break;
             if (const Value *dv = anc->defaults.get(key)) {
-                if (dv->isChar() || dv->isString())
+                if (dv->isText())
                     return asciiEqualNoCase(dv->toString(), "on");
             }
             cur = anc->parentId;
@@ -857,8 +858,12 @@ keel::f64 GraphicsScene::fontContainerHeightPt(NodeId id, keel::Allocator *mr) c
     const NodeId figId = containingFigure(id);
     if (figId != kInvalidNodeId) {
         const Value fp = getProperty(figId, "Position", res);
-        if (fp.isNumeric() && fp.numel() >= 4 && fp.elemAsDouble(3) > 0.0)
-            figH = fp.elemAsDouble(3);
+        if (fp.isNumeric() && fp.numel() >= 4) {
+            keel::ArenaTemp scratch = keel::get_scratch(res);
+            const keel::f64 h = fp.viewDouble(scratch)[3];
+            if (h > 0.0)
+                figH = h;
+        }
     }
     NodeId axId = kInvalidNodeId;
     if (n->classId == ClassId::Axes || n->classId == ClassId::PolarAxes) {
@@ -877,8 +882,12 @@ keel::f64 GraphicsScene::fontContainerHeightPt(NodeId id, keel::Allocator *mr) c
     if (axId != kInvalidNodeId) {
         keel::f64 posH = 0.815;
         const Value ap = getProperty(axId, "Position", res);
-        if (ap.isNumeric() && ap.numel() >= 4 && ap.elemAsDouble(3) > 0.0)
-            posH = ap.elemAsDouble(3);
+        if (ap.isNumeric() && ap.numel() >= 4) {
+            keel::ArenaTemp scratch = keel::get_scratch(res);
+            const keel::f64 h = ap.viewDouble(scratch)[3];
+            if (h > 0.0)
+                posH = h;
+        }
         const keel::f64 axHeightPx = keel::max(1.0, keel::ceil(figH * posH));
         return axHeightPx * (72.0 / 96.0);
     }
@@ -1069,7 +1078,7 @@ Value GraphicsScene::getProperty(NodeId id, keel::StringRef rawProp, keel::Alloc
     if (n->classId == ClassId::Theme) {
         if (prop == "Name") {
             const Value *style = n->props.get("BaseColorStyle");
-            const bool isDark = style && (style->isChar() || style->isString())
+            const bool isDark = style && style->isText()
                                 && asciiEqualNoCase(style->toString(), "dark");
             return Value::fromString(isDark ? "Dark Theme" : "Light Theme", res);
         }
@@ -1180,7 +1189,7 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
             auto msg = keel::format("Factory default '{}' is read-only.", rawProp);
             throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:ReadOnlyProperty");
         }
-        if ((val.isChar() || val.isString()) && asciiEqualNoCase(val.toString(), "remove")) {
+        if (val.isText() && asciiEqualNoCase(val.toString(), "remove")) {
             n->defaults.remove(canonKey);
         } else {
             Value validated = validatePropValue(*defSpec, val, res);
@@ -1231,7 +1240,7 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
     const keel::StringRef prop(spec->name);
 
     // 2. Special 'default' / 'factory' reset keywords (for non-String/Any properties, or non-enum matches).
-    if ((val.isChar() || val.isString())
+    if (val.isText()
         && spec->kind != PropKind::String && spec->kind != PropKind::StringOrCellStr
         && spec->kind != PropKind::Callback && spec->kind != PropKind::Any) {
         const keel::String s = val.toString();
@@ -1267,7 +1276,7 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
         }
         NodeId fid = graphicsHandleIdOf(val);
         if (fid < 0 && val.isNumeric() && val.numel() == 1)
-            fid = findFigureByNumber(keel::as<keel::i32>(val.elemAsDouble(0)));
+            fid = findFigureByNumber(keel::as<keel::i32>(val.toScalar()));
         setCurrentFigure(fid);
         return;
     }
@@ -1285,7 +1294,7 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
 
     if (n->classId == ClassId::Figure && prop == "Theme") {
         keel::String styleStr;
-        if (val.isChar() || val.isString()) {
+        if (val.isText()) {
             static constexpr const char *const kStyleChoices[] = {"light", "dark"};
             styleStr = matchEnumChoice(val, kStyleChoices, 2, "Theme");
         } else {
@@ -1312,8 +1321,10 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
                            || prop == "CLim" || prop == "ALim" || prop == "RLim"
                            || prop == "ThetaLim" || prop == "Limits");
     if (isLimVec && validated.isNumeric() && validated.numel() == 2) {
-        const keel::f64 lo = validated.elemAsDouble(0);
-        const keel::f64 hi = validated.elemAsDouble(1);
+        keel::ArenaTemp scratch = keel::get_scratch(res);
+        const keel::ArrayRef<keel::f64> lv = validated.viewDouble(scratch);
+        const keel::f64 lo = lv[0];
+        const keel::f64 hi = lv[1];
         if (keel::is_nan(lo) || keel::is_nan(hi) || !(lo < hi)) {
             auto msg = keel::format("Property '{}' must be a 2-element increasing numeric vector.", prop);
             throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:InvalidLimits");
@@ -1326,10 +1337,12 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
             throw Error("Text Position must be a 2- or 3-element numeric vector.",
                         0, 0, "set", "", "numkit:graphics:InvalidPosition");
         }
+        keel::ArenaTemp scratch = keel::get_scratch(res);
+        const keel::ArrayRef<keel::f64> pv = validated.viewDouble(scratch);
         Value p3 = Value::matrix(1, 3, ValueType::DOUBLE, res);
-        p3.doubleDataMut()[0] = validated.elemAsDouble(0);
-        p3.doubleDataMut()[1] = validated.elemAsDouble(1);
-        p3.doubleDataMut()[2] = (validated.numel() == 3) ? validated.elemAsDouble(2) : 0.0;
+        p3.doubleDataMut()[0] = pv[0];
+        p3.doubleDataMut()[1] = pv[1];
+        p3.doubleDataMut()[2] = (validated.numel() == 3) ? pv[2] : 0.0;
         validated = keel::move(p3);
     }
 
@@ -1438,8 +1451,10 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
         } else if (prop == "PaperOrientation") {
             const Value curPs = getProperty(id, "PaperSize", res);
             if (curPs.numel() == 2) {
-                keel::f64 w = curPs.elemAsDouble(0);
-                keel::f64 h = curPs.elemAsDouble(1);
+                keel::ArenaTemp scratch = keel::get_scratch(res);
+                const keel::ArrayRef<keel::f64> psv = curPs.viewDouble(scratch);
+                keel::f64 w = psv[0];
+                keel::f64 h = psv[1];
                 const bool wantPortrait = asciiEqualNoCase(validated.toString(), "portrait");
                 if ((wantPortrait && w > h) || (!wantPortrait && w < h)) {
                     Value ps = Value::matrix(1, 2, ValueType::DOUBLE, res);

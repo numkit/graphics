@@ -119,28 +119,34 @@ const ClassSchema *schemaByTypeName(keel::StringRef typeName) noexcept;
 const ClassSchema *schemaByDefaultPrefix(keel::StringRef prefix) noexcept;
 
 // Case-insensitive ASCII comparison helpers.
-bool asciiEqualNoCase(keel::StringRef a, keel::StringRef b) noexcept;
-bool asciiStartsWithNoCase(keel::StringRef s, keel::StringRef prefix) noexcept;
+[[nodiscard]] inline bool asciiEqualNoCase(keel::StringRef a, keel::StringRef b) noexcept
+{
+    return a.equals_ignore_ascii_case(b);
+}
+[[nodiscard]] inline bool asciiStartsWithNoCase(keel::StringRef s, keel::StringRef prefix) noexcept
+{
+    return s.size() >= prefix.size() && s.substr(0, prefix.size()).equals_ignore_ascii_case(prefix);
+}
 
 // Validators / normalizers (throw numkit::Error with numkit:graphics:* ids on invalid input).
 keel::String parseOnOff(const Value &v, keel::StringRef propName);
-Value parseColorSpec(const Value &v, bool allowNone, bool allowAuto,
+[[nodiscard]] Value parseColorSpec(const Value &v, bool allowNone, bool allowAuto,
                      keel::StringRef propName, keel::Allocator *mr = nullptr);
 keel::String matchEnumChoice(const Value &v,
                              const char *const *choices,
                              keel::usize choiceCount,
                              keel::StringRef propName);
-Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocator *mr = nullptr);
+[[nodiscard]] Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocator *mr = nullptr);
 
 // Exact R2025b factory default value for a property on `cls`.
-Value factoryDefaultValue(ClassId cls, keel::StringRef canonicalProp, keel::Allocator *mr = nullptr);
+[[nodiscard]] Value factoryDefaultValue(ClassId cls, keel::StringRef canonicalProp, keel::Allocator *mr = nullptr);
 
 // Standard paper sizes (in inches, portrait [width, height]) for Figure.PaperType.
 bool lookupPaperSizeInches(keel::StringRef paperType, keel::f64 &widthOut, keel::f64 &heightOut) noexcept;
 
 // Default colormaps / alphamaps for Figure.
-Value makeDefaultParulaColormap(keel::Allocator *mr = nullptr);
-Value makeDefaultAlphamap(keel::Allocator *mr = nullptr);
-Value makeDefaultPointerShapeCData(keel::Allocator *mr = nullptr);
+[[nodiscard]] Value makeDefaultParulaColormap(keel::Allocator *mr = nullptr);
+[[nodiscard]] Value makeDefaultAlphamap(keel::Allocator *mr = nullptr);
+[[nodiscard]] Value makeDefaultPointerShapeCData(keel::Allocator *mr = nullptr);
 
 } // namespace numkit::gfx

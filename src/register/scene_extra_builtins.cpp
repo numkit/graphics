@@ -4,6 +4,7 @@
 // camera, and layout builtins onto the Model-First GraphicsScene.
 
 #include <keel/algo.h>
+#include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/format.h>
@@ -19,24 +20,11 @@
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/value/error.hpp>
 
-#include "scene_reg_helpers.hpp"
+#include "scene_helpers.hpp"
 
 namespace numkit::gfx::detail {
 
 namespace {
-
-NodeId resolveLeadingAxesOpt(const GraphicsScene &scene, keel::ArrayRef<Value> args,
-                             keel::usize &startIdx) noexcept
-{
-    if (startIdx < args.size()) {
-        NodeId h = kInvalidNodeId;
-        if (extractSceneHandle(args[startIdx], h, /*requireScalar=*/true) && isAxesLike(scene, h)) {
-            ++startIdx;
-            return h;
-        }
-    }
-    return kInvalidNodeId;
-}
 
 bool forwardExternal(CallContext &ctx, keel::StringRef name, keel::ArrayRef<Value> args,
                      keel::usize nargout, keel::MutArrayRef<Value> outs)
@@ -59,7 +47,7 @@ Value toCallableHandle(const Value &v, CallContext &ctx, const char *varList, ke
             return outV[0];
         }
     }
-    if (v.isChar() || v.isString()) {
+    if (v.isText()) {
         const keel::String expr = v.toString();
         if (const ExternalFunc *s2f = ctx.engine->findExternal("str2func", ctx.env)) {
             keel::String body(mr);
@@ -90,31 +78,31 @@ void setView3D(GraphicsScene &scene, NodeId axId, keel::Allocator *mr)
 
 // ── Layout / Camera / Interaction builtins ──────────────────────────────
 
-void waitbar_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_waitbar(keel::ArrayRef<Value> args, keel::usize nargout,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     NodeId fid = kInvalidNodeId;
     if (args.size() >= 2 && extractSceneHandle(args[1], fid) && scene.findNode(fid)) {
-        if (args.size() >= 3 && (args[2].isChar() || args[2].isString()))
+        if (args.size() >= 3 && args[2].isText())
             scene.setProperty(fid, "Name", args[2], mr);
     } else {
         fid = scene.createFigure();
-        if (args.size() >= 2 && (args[1].isChar() || args[1].isString()))
+        if (args.size() >= 2 && args[1].isText())
             scene.setProperty(fid, "Name", args[1], mr);
     }
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(fid, mr) : Value();
 }
 
-void whitebg_scene_reg(keel::ArrayRef<Value>, keel::usize,
-                       keel::MutArrayRef<Value> outs, CallContext &)
+void scene_whitebg(keel::ArrayRef<Value>, keel::usize,
+                   keel::MutArrayRef<Value> outs, CallContext &)
 {
     outs[0] = Value();
 }
 
-void colordef_scene_reg(keel::ArrayRef<Value>, keel::usize nargout,
-                        keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_colordef(keel::ArrayRef<Value>, keel::usize nargout,
+                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -132,22 +120,22 @@ void dirCore(const char *prop, keel::ArrayRef<Value> args, keel::usize nargout,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx, true);
     const NodeId axId = (leadingAx != kInvalidNodeId) ? leadingAx : scene.ensureCurrentAxes();
     if (idx >= args.size()) {
         outs[0] = scene.getProperty(axId, prop, mr);
         return;
     }
-    if (args[idx].isChar() || args[idx].isString())
+    if (args[idx].isText())
         scene.setProperty(axId, prop, args[idx], mr);
     outs[0] = (nargout >= 1) ? scene.getProperty(axId, prop, mr) : Value();
 }
 
-void xdir_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_xdir(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { dirCore("XDir", a, no, o, c); }
-void ydir_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_ydir(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { dirCore("YDir", a, no, o, c); }
-void colorscale_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_colorscale(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { dirCore("ColorScale", a, no, o, c); }
 
 void aspectCore(const char *prop, const char *modeProp, keel::ArrayRef<Value> args,
@@ -156,13 +144,13 @@ void aspectCore(const char *prop, const char *modeProp, keel::ArrayRef<Value> ar
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx, true);
     const NodeId axId = (leadingAx != kInvalidNodeId) ? leadingAx : scene.ensureCurrentAxes();
     if (idx >= args.size()) {
         outs[0] = scene.getProperty(axId, prop, mr);
         return;
     }
-    if (args[idx].isChar() || args[idx].isString()) {
+    if (args[idx].isText()) {
         const keel::String s = args[idx].toString();
         if (asciiEqualNoCase(s, "mode")) {
             outs[0] = scene.getProperty(axId, modeProp, mr);
@@ -176,9 +164,9 @@ void aspectCore(const char *prop, const char *modeProp, keel::ArrayRef<Value> ar
     outs[0] = Value();
 }
 
-void daspect_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_daspect(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { aspectCore("DataAspectRatio", "DataAspectRatioMode", a, no, o, c); }
-void pbaspect_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_pbaspect(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { aspectCore("PlotBoxAspectRatio", "PlotBoxAspectRatioMode", a, no, o, c); }
 
 void tickFormatCore(char axis, keel::ArrayRef<Value> args, keel::usize nargout,
@@ -187,7 +175,7 @@ void tickFormatCore(char axis, keel::ArrayRef<Value> args, keel::usize nargout,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx, true);
     const NodeId axId = (leadingAx != kInvalidNodeId) ? leadingAx : scene.ensureCurrentAxes();
     const GraphicsNode *ax = scene.findNode(axId);
     NodeId rulerId = kInvalidNodeId;
@@ -201,7 +189,7 @@ void tickFormatCore(char axis, keel::ArrayRef<Value> args, keel::usize nargout,
                                               : Value::fromString("%g", mr);
         return;
     }
-    if (rulerId != kInvalidNodeId && (args[idx].isChar() || args[idx].isString())) {
+    if (rulerId != kInvalidNodeId && args[idx].isText()) {
         const keel::String s = args[idx].toString();
         scene.setProperty(rulerId, "TickLabelFormat",
                           asciiEqualNoCase(s, "auto") ? Value::fromString("%g", mr) : args[idx], mr);
@@ -210,11 +198,11 @@ void tickFormatCore(char axis, keel::ArrayRef<Value> args, keel::usize nargout,
                   ? scene.getProperty(rulerId, "TickLabelFormat", mr) : Value();
 }
 
-void xtickformat_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_xtickformat(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { tickFormatCore('x', a, no, o, c); }
-void ytickformat_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_ytickformat(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { tickFormatCore('y', a, no, o, c); }
-void ztickformat_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_ztickformat(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { tickFormatCore('z', a, no, o, c); }
 
 void tickAngleCore(const char *prop, keel::ArrayRef<Value> args, keel::usize,
@@ -223,7 +211,7 @@ void tickAngleCore(const char *prop, keel::ArrayRef<Value> args, keel::usize,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx, true);
     const NodeId axId = (leadingAx != kInvalidNodeId) ? leadingAx : scene.ensureCurrentAxes();
     if (idx >= args.size()) {
         outs[0] = scene.getProperty(axId, prop, mr);
@@ -234,9 +222,9 @@ void tickAngleCore(const char *prop, keel::ArrayRef<Value> args, keel::usize,
     outs[0] = Value();
 }
 
-void xtickangle_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_xtickangle(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { tickAngleCore("XTickLabelRotation", a, no, o, c); }
-void ytickangle_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_ytickangle(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { tickAngleCore("YTickLabelRotation", a, no, o, c); }
 
 void camPropCore(const char *prop, const char *modeProp, keel::ArrayRef<Value> args,
@@ -245,13 +233,13 @@ void camPropCore(const char *prop, const char *modeProp, keel::ArrayRef<Value> a
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx, true);
     const NodeId axId = (leadingAx != kInvalidNodeId) ? leadingAx : scene.ensureCurrentAxes();
     if (idx >= args.size()) {
         outs[0] = scene.getProperty(axId, prop, mr);
         return;
     }
-    if (args[idx].isChar() || args[idx].isString()) {
+    if (args[idx].isText()) {
         const keel::String s = args[idx].toString();
         if (modeProp && asciiEqualNoCase(s, "mode")) {
             outs[0] = scene.getProperty(axId, modeProp, mr);
@@ -267,37 +255,26 @@ void camPropCore(const char *prop, const char *modeProp, keel::ArrayRef<Value> a
     outs[0] = Value();
 }
 
-void campos_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_campos(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { camPropCore("CameraPosition", "CameraPositionMode", a, no, o, c); }
-void camtarget_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_camtarget(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { camPropCore("CameraTarget", "CameraTargetMode", a, no, o, c); }
-void camup_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_camup(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { camPropCore("CameraUpVector", "CameraUpVectorMode", a, no, o, c); }
-void camva_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_camva(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { camPropCore("CameraViewAngle", "CameraViewAngleMode", a, no, o, c); }
-void camproj_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_camproj(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { camPropCore("Projection", nullptr, a, no, o, c); }
 
-void sceneNoop_reg(keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &)
-{
-    outs[0] = Value();
-}
-
-void sceneNoopRet1_reg(keel::ArrayRef<Value>, keel::usize nargout,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
-{
-    outs[0] = (nargout >= 1) ? Value::scalar(1.0, ctx.engine->allocator()) : Value();
-}
-
-void lighting_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                        keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_lighting(keel::ArrayRef<Value> args, keel::usize,
+                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx, true);
     const NodeId axId = (leadingAx != kInvalidNodeId) ? leadingAx : scene.currentAxesId();
-    if (axId != kInvalidNodeId && idx < args.size() && (args[idx].isChar() || args[idx].isString())) {
+    if (axId != kInvalidNodeId && idx < args.size() && args[idx].isText()) {
         if (const GraphicsNode *ax = scene.findNode(axId)) {
             for (NodeId cid : ax->children) {
                 if (const GraphicsNode *ch = scene.findNode(cid);
@@ -310,15 +287,15 @@ void lighting_scene_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = Value();
 }
 
-void material_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                        keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_material(keel::ArrayRef<Value> args, keel::usize,
+                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx, true);
     const NodeId axId = (leadingAx != kInvalidNodeId) ? leadingAx : scene.currentAxesId();
-    if (axId != kInvalidNodeId && idx < args.size() && (args[idx].isChar() || args[idx].isString())) {
+    if (axId != kInvalidNodeId && idx < args.size() && args[idx].isText()) {
         const keel::String m = args[idx].toString();
         keel::f64 ka = 0.3, kd = 0.6, ks = 0.9;
         if (asciiEqualNoCase(m, "dull"))       { ka = 0.3; kd = 0.8; ks = 0.0; }
@@ -337,8 +314,8 @@ void material_scene_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = Value();
 }
 
-void surfl_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                     keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_surfl(keel::ArrayRef<Value> args, keel::usize nargout,
+                 keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();
     keel::Array<Value> surfArgs(mr);
@@ -389,7 +366,7 @@ void surfl_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
         surfArgs.push_back(args[numStart + k]);
 
     // Consume optional lighting method token ('cdata' or 'light').
-    if (idx < args.size() && (args[idx].isChar() || args[idx].isString())) {
+    if (idx < args.size() && args[idx].isText()) {
         const keel::String tok = args[idx].toString();
         if (asciiEqualNoCase(tok, "light") || asciiEqualNoCase(tok, "cdata"))
             ++idx;
@@ -400,22 +377,26 @@ void surfl_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     forwardExternal(ctx, "surf", surfArgs.as_ref(), nargout, outs);
     Value lt[1] = {Value::fromString("gouraud", mr)};
     Value dummy[1];
-    lighting_scene_reg(keel::ArrayRef<Value>(lt, 1), 0, keel::MutArrayRef<Value>(dummy, 1), ctx);
+    scene_lighting(keel::ArrayRef<Value>(lt, 1), 0, keel::MutArrayRef<Value>(dummy, 1), ctx);
 }
 
 // ── Statistical & 2D/3D Extra Charts ────────────────────────────────────
 
-void cdfplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_cdfplot(keel::ArrayRef<Value> args, keel::usize nargout,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     if (args.empty() || args[0].isEmpty()) { outs[0] = Value(); return; }
     keel::Array<keel::f64> xs(mr);
-    xs.reserve(args[0].numel());
-    for (keel::usize i = 0; i < args[0].numel(); ++i) {
-        const keel::f64 v = args[0].elemAsDouble(i);
-        if (keel::is_finite(v)) xs.push_back(v);
+    {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> xv0 = args[0].viewDouble(scratch);
+        xs.reserve(xv0.size());
+        for (keel::usize i = 0; i < xv0.size(); ++i) {
+            const keel::f64 v = xv0[i];
+            if (keel::is_finite(v)) xs.push_back(v);
+        }
     }
     if (xs.empty()) { outs[0] = Value(); return; }
     keel::sort(xs);
@@ -436,16 +417,20 @@ void cdfplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(sid, mr) : Value();
 }
 
-void qqplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                      keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_qqplot(keel::ArrayRef<Value> args, keel::usize nargout,
+                  keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     if (args.empty() || args[0].isEmpty()) { outs[0] = Value(); return; }
     keel::Array<keel::f64> xs(mr);
-    for (keel::usize i = 0; i < args[0].numel(); ++i) {
-        const keel::f64 v = args[0].elemAsDouble(i);
-        if (keel::is_finite(v)) xs.push_back(v);
+    {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> xv0 = args[0].viewDouble(scratch);
+        for (keel::usize i = 0; i < xv0.size(); ++i) {
+            const keel::f64 v = xv0[i];
+            if (keel::is_finite(v)) xs.push_back(v);
+        }
     }
     if (xs.size() < 2) { outs[0] = Value(); return; }
     keel::sort(xs);
@@ -492,16 +477,20 @@ void qqplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 }
 
-void pareto_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                      keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_pareto(keel::ArrayRef<Value> args, keel::usize nargout,
+                  keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     if (args.empty() || args[0].isEmpty()) { outs[0] = Value(); return; }
     keel::Array<keel::f64> ys(mr);
-    for (keel::usize i = 0; i < args[0].numel(); ++i) {
-        const keel::f64 v = args[0].elemAsDouble(i);
-        if (keel::is_finite(v)) ys.push_back(v);
+    {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> yv0 = args[0].viewDouble(scratch);
+        for (keel::usize i = 0; i < yv0.size(); ++i) {
+            const keel::f64 v = yv0[i];
+            if (keel::is_finite(v)) ys.push_back(v);
+        }
     }
     if (ys.empty()) { outs[0] = Value(); return; }
     keel::sort(ys.begin(), ys.end(), [](keel::f64 a, keel::f64 b) { return a > b; });
@@ -540,16 +529,20 @@ void pareto_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 }
 
-void histfit_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_histfit(keel::ArrayRef<Value> args, keel::usize nargout,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     if (args.empty() || args[0].isEmpty()) { outs[0] = Value(); return; }
     keel::Array<keel::f64> xs(mr);
-    for (keel::usize i = 0; i < args[0].numel(); ++i) {
-        const keel::f64 v = args[0].elemAsDouble(i);
-        if (keel::is_finite(v)) xs.push_back(v);
+    {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> xv0 = args[0].viewDouble(scratch);
+        for (keel::usize i = 0; i < xv0.size(); ++i) {
+            const keel::f64 v = xv0[i];
+            if (keel::is_finite(v)) xs.push_back(v);
+        }
     }
     if (xs.size() < 2) { outs[0] = Value(); return; }
     keel::usize nbins = 10;
@@ -609,8 +602,8 @@ void histfit_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 }
 
-void spy_scene_reg(keel::ArrayRef<Value> args, keel::usize,
-                   keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_spy(keel::ArrayRef<Value> args, keel::usize,
+               keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -618,12 +611,16 @@ void spy_scene_reg(keel::ArrayRef<Value> args, keel::usize,
     const Value &M = args[0];
     const keel::usize R = M.dims().rows(), C = M.dims().cols();
     keel::Array<keel::f64> xs(mr), ys(mr);
-    for (keel::usize c = 0; c < C; ++c) {
-        for (keel::usize r = 0; r < R; ++r) {
-            const keel::f64 v = M.elemAsDouble(r + c * R);
-            if (v != 0.0 && keel::is_finite(v)) {
-                xs.push_back(keel::as<keel::f64>(c + 1));
-                ys.push_back(keel::as<keel::f64>(r + 1));
+    {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> mv = M.viewDouble(scratch);
+        for (keel::usize c = 0; c < C; ++c) {
+            for (keel::usize r = 0; r < R; ++r) {
+                const keel::f64 v = mv[r + c * R];
+                if (v != 0.0 && keel::is_finite(v)) {
+                    xs.push_back(keel::as<keel::f64>(c + 1));
+                    ys.push_back(keel::as<keel::f64>(r + 1));
+                }
             }
         }
     }
@@ -646,8 +643,8 @@ void spy_scene_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = Value();
 }
 
-void violinplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                          keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_violinplot(keel::ArrayRef<Value> args, keel::usize nargout,
+                      keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -659,13 +656,15 @@ void violinplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     const keel::usize nV = single ? 1 : C;
     const keel::usize nPer = single ? M.numel() : R;
 
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> mv = M.viewDouble(scratch);
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true);
     keel::Array<NodeId> created(mr);
     constexpr keel::usize kKdePts = 50;
     for (keel::usize bi = 0; bi < nV; ++bi) {
         keel::Array<keel::f64> col(mr);
         for (keel::usize r = 0; r < nPer; ++r) {
-            const keel::f64 v = single ? M.elemAsDouble(r) : M.elemAsDouble(r + bi * R);
+            const keel::f64 v = single ? mv[r] : mv[r + bi * R];
             if (keel::is_finite(v)) col.push_back(v);
         }
         if (col.size() < 2) continue;
@@ -716,17 +715,19 @@ void violinplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleColumn(created.as_ref(), mr) : Value();
 }
 
-void bar3_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                    keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_bar3(keel::ArrayRef<Value> args, keel::usize nargout,
+                keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx, true);
     const NodeId axId = scene.prepareAxesForPlot(leadingAx, true, true);
     if (idx >= args.size() || !args[idx].isNumeric()) { outs[0] = Value(); return; }
     const Value &Z = args[idx];
     const keel::usize R = Z.dims().rows(), C = Z.dims().cols();
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> zvData = Z.viewDouble(scratch);
     keel::Array<NodeId> created(mr);
     for (keel::usize c = 0; c < C; ++c) {
         const NodeId sid = scene.createChartNode(ClassId::Surface, axId, false);
@@ -735,7 +736,7 @@ void bar3_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
         Value sz = Value::matrix(R, 2, ValueType::DOUBLE, mr);
         const keel::f64 xc = keel::as<keel::f64>(c + 1);
         for (keel::usize r = 0; r < R; ++r) {
-            const keel::f64 zv = Z.elemAsDouble(r + c * R);
+            const keel::f64 zv = zvData[r + c * R];
             sx.doubleDataMut()[r] = xc - 0.4; sx.doubleDataMut()[r + R] = xc + 0.4;
             sy.doubleDataMut()[r] = keel::as<keel::f64>(r + 1); sy.doubleDataMut()[r + R] = keel::as<keel::f64>(r + 1);
             sz.doubleDataMut()[r] = zv; sz.doubleDataMut()[r + R] = zv;
@@ -768,15 +769,15 @@ void geoForwardScene(const char *target, keel::ArrayRef<Value> args, keel::usize
     forwardExternal(ctx, target, swapped.as_ref(), nargout, outs);
 }
 
-void geoplot_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_geoplot(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { geoForwardScene("plot", a, no, o, c); }
-void geoscatter_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_geoscatter(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { geoForwardScene("scatter", a, no, o, c); }
-void geobubble_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_geobubble(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { geoForwardScene("scatter", a, no, o, c); }
 
-void geolimits_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                         keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_geolimits(keel::ArrayRef<Value> args, keel::usize nargout,
+                     keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     keel::usize start = (!args.empty() && args[0].isObject()) ? 1 : 0;
     const keel::usize rem = args.size() - start;
@@ -795,37 +796,39 @@ void geolimits_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = Value();
 }
 
-void geobasemap_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                          keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_geobasemap(keel::ArrayRef<Value> args, keel::usize nargout,
+                      keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     keel::usize start = (!args.empty() && args[0].isObject()) ? 1 : 0;
-    if (start < args.size() && (args[start].isChar() || args[start].isString())) {
+    if (start < args.size() && args[start].isText()) {
         outs[0] = Value();
         return;
     }
     outs[0] = (nargout >= 1) ? Value::fromString("streets", ctx.engine->allocator()) : Value();
 }
 
-void bubblechart_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_bubblechart(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { forwardExternal(c, "scatter", a, no, o); }
-void bubblechart3_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_bubblechart3(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { forwardExternal(c, "scatter3", a, no, o); }
-void swarmchart3_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_swarmchart3(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { forwardExternal(c, "scatter3", a, no, o); }
 
-void swarmchart_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                          keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_swarmchart(keel::ArrayRef<Value> args, keel::usize nargout,
+                      keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();
     if (args.size() < 2) { outs[0] = Value(); return; }
     const Value &xv = args[0], &yv = args[1];
     const keel::usize n = keel::min(xv.numel(), yv.numel());
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> xvd = xv.viewDouble(scratch);
     Value xJit = Value::matrix(1, n, ValueType::DOUBLE, mr);
-    for (keel::usize i = 0; i < n; ++i) xJit.doubleDataMut()[i] = xv.elemAsDouble(i);
+    for (keel::usize i = 0; i < n; ++i) xJit.doubleDataMut()[i] = xvd[i];
     struct Bucket { keel::i64 key; keel::Array<keel::usize> idxs; };
     keel::Array<Bucket> buckets(mr);
     for (keel::usize i = 0; i < n; ++i) {
-        const keel::i64 key = keel::round_i64(xv.elemAsDouble(i));
+        const keel::i64 key = keel::round_i64(xvd[i]);
         keel::usize bi = buckets.size();
         for (keel::usize b = 0; b < buckets.size(); ++b) {
             if (buckets[b].key == key) { bi = b; break; }
@@ -853,8 +856,8 @@ void swarmchart_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     forwardExternal(ctx, "scatter", proxied.as_ref(), nargout, outs);
 }
 
-void confusionchart_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                              keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_confusionchart(keel::ArrayRef<Value> args, keel::usize nargout,
+                          keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -877,8 +880,8 @@ void confusionchart_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? keel::move(outH[0]) : Value();
 }
 
-void feather_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_feather(keel::ArrayRef<Value> args, keel::usize nargout,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -886,11 +889,14 @@ void feather_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     const Value &U = args[0];
     const Value *V = (args.size() >= 2 && args[1].isNumeric()) ? &args[1] : nullptr;
     const keel::usize n = V ? keel::min(U.numel(), V->numel()) : U.numel();
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> uv = U.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> vv = V ? V->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true);
     keel::Array<NodeId> created(mr);
     for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 u = U.elemAsDouble(i);
-        const keel::f64 v = V ? V->elemAsDouble(i) : (U.isComplex() ? U.complexData()[i].imag() : 0.0);
+        const keel::f64 u = uv[i];
+        const keel::f64 v = V ? vv[i] : (U.isComplex() ? U.complexData()[i].imag() : 0.0);
         const keel::f64 x0 = keel::as<keel::f64>(i + 1);
         const NodeId lid = scene.createChartNode(ClassId::Line, axId, i == 0);
         Value xv = Value::matrix(1, 2, ValueType::DOUBLE, mr);
@@ -907,8 +913,8 @@ void feather_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleColumn(created.as_ref(), mr) : Value();
 }
 
-void ezplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                      keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_ezplot(keel::ArrayRef<Value> args, keel::usize nargout,
+                  keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -916,8 +922,10 @@ void ezplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     const Value fh = toCallableHandle(args[0], ctx, "x", mr);
     keel::f64 lo = -2.0 * keel::kPi, hi = 2.0 * keel::kPi;
     if (args.size() >= 2 && args[1].isNumeric() && args[1].numel() >= 2) {
-        lo = args[1].elemAsDouble(0);
-        hi = args[1].elemAsDouble(1);
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> limv = args[1].viewDouble(scratch);
+        lo = limv[0];
+        hi = limv[1];
     }
     constexpr keel::usize kN = 200;
     Value xv = Value::matrix(1, kN, ValueType::DOUBLE, mr);
@@ -930,7 +938,10 @@ void ezplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
             try {
                 const Value xArg[1] = {Value::scalar(x, mr)};
                 const Value r = ctx.engine->callFunctionHandle(fh, keel::ArrayRef<Value>(xArg, 1));
-                if (r.isNumeric() && !r.isEmpty()) y = r.elemAsDouble(0);
+                if (r.isNumeric() && !r.isEmpty()) {
+                    keel::ArenaTemp scratch = keel::get_scratch(mr);
+                    y = r.viewDouble(scratch)[0];
+                }
             } catch (...) {}
         }
         yv.doubleDataMut()[i] = y;
@@ -953,12 +964,14 @@ void fSurfCore(const char *targetBuiltin, keel::ArrayRef<Value> args, keel::usiz
     const Value fh = toCallableHandle(args[0], ctx, "x,y", mr);
     keel::f64 xa = -5.0, xb = 5.0, ya = -5.0, yb = 5.0;
     if (args.size() >= 2 && args[1].isNumeric()) {
-        if (args[1].numel() >= 4) {
-            xa = args[1].elemAsDouble(0); xb = args[1].elemAsDouble(1);
-            ya = args[1].elemAsDouble(2); yb = args[1].elemAsDouble(3);
-        } else if (args[1].numel() >= 2) {
-            xa = ya = args[1].elemAsDouble(0);
-            xb = yb = args[1].elemAsDouble(1);
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> dv = args[1].viewDouble(scratch);
+        if (dv.size() >= 4) {
+            xa = dv[0]; xb = dv[1];
+            ya = dv[2]; yb = dv[3];
+        } else if (dv.size() >= 2) {
+            xa = ya = dv[0];
+            xb = yb = dv[1];
         }
     }
     constexpr keel::usize kN = 30;
@@ -977,7 +990,10 @@ void fSurfCore(const char *targetBuiltin, keel::ArrayRef<Value> args, keel::usiz
                     const Value xy[2] = {Value::scalar(Xv.doubleData()[j], mr),
                                          Value::scalar(Yv.doubleData()[i], mr)};
                     const Value r = ctx.engine->callFunctionHandle(fh, keel::ArrayRef<Value>(xy, 2));
-                    if (r.isNumeric() && !r.isEmpty()) z = r.elemAsDouble(0);
+                    if (r.isNumeric() && !r.isEmpty()) {
+                        keel::ArenaTemp scratch = keel::get_scratch(mr);
+                        z = r.viewDouble(scratch)[0];
+                    }
                 } catch (...) {}
             }
             Zv.doubleDataMut()[i + j * kN] = z;
@@ -987,19 +1003,19 @@ void fSurfCore(const char *targetBuiltin, keel::ArrayRef<Value> args, keel::usiz
     forwardExternal(ctx, targetBuiltin, keel::ArrayRef<Value>(fwd, 3), nargout, outs);
 }
 
-void fsurf_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_fsurf(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { fSurfCore("surf", a, no, o, c); }
-void fmesh_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_fmesh(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { fSurfCore("mesh", a, no, o, c); }
-void fcontour_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_fcontour(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { fSurfCore("contour", a, no, o, c); }
-void ezsurf_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_ezsurf(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { fSurfCore("surf", a, no, o, c); }
-void ezsurfc_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_ezsurfc(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { fSurfCore("surfc", a, no, o, c); }
-void ezmesh_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_ezmesh(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { fSurfCore("mesh", a, no, o, c); }
-void ezcontour_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_ezcontour(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { fSurfCore("contour", a, no, o, c); }
 
 void streamCore(bool autoSlice, keel::ArrayRef<Value> args, keel::usize nargout,
@@ -1012,11 +1028,17 @@ void streamCore(bool autoSlice, keel::ArrayRef<Value> args, keel::usize nargout,
     const keel::usize Ry = Uv.dims().rows(), Cx = Uv.dims().cols();
     if (Cx < 2 || Ry < 2 || Vv.dims().rows() != Ry || Vv.dims().cols() != Cx) { outs[0] = Value(); return; }
 
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> xvd = Xv.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> yvd = Yv.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> uvd = Uv.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> vvd = Vv.viewDouble(scratch);
+
     keel::Array<keel::f64> Xs(Cx, 0.0, mr), Ys(Ry, 0.0, mr);
     for (keel::usize c = 0; c < Cx; ++c)
-        Xs[c] = (Xv.numel() == Ry * Cx) ? Xv.elemAsDouble(c * Ry) : (c < Xv.numel() ? Xv.elemAsDouble(c) : keel::as<keel::f64>(c + 1));
+        Xs[c] = (xvd.size() == Ry * Cx) ? xvd[c * Ry] : (c < xvd.size() ? xvd[c] : keel::as<keel::f64>(c + 1));
     for (keel::usize r = 0; r < Ry; ++r)
-        Ys[r] = (r < Yv.numel()) ? Yv.elemAsDouble(r) : keel::as<keel::f64>(r + 1);
+        Ys[r] = (r < yvd.size()) ? yvd[r] : keel::as<keel::f64>(r + 1);
     const keel::f64 xMin = keel::min(Xs.front(), Xs.back()), xMax = keel::max(Xs.front(), Xs.back());
     const keel::f64 yMin = keel::min(Ys.front(), Ys.back()), yMax = keel::max(Ys.front(), Ys.back());
     const keel::f64 h = keel::min(keel::abs(xMax - xMin) / keel::as<keel::f64>(Cx - 1),
@@ -1032,10 +1054,10 @@ void streamCore(bool autoSlice, keel::ArrayRef<Value> args, keel::usize nargout,
         if (r0 + 1 >= Ry) r0 = Ry - 2;
         const keel::f64 tx = (Xs[c0 + 1] != Xs[c0]) ? (x - Xs[c0]) / (Xs[c0 + 1] - Xs[c0]) : 0.0;
         const keel::f64 ty = (Ys[r0 + 1] != Ys[r0]) ? (y - Ys[r0]) / (Ys[r0 + 1] - Ys[r0]) : 0.0;
-        const keel::f64 u00 = Uv.elemAsDouble(r0 + c0 * Ry), u01 = Uv.elemAsDouble(r0 + (c0 + 1) * Ry);
-        const keel::f64 u10 = Uv.elemAsDouble(r0 + 1 + c0 * Ry), u11 = Uv.elemAsDouble(r0 + 1 + (c0 + 1) * Ry);
-        const keel::f64 v00 = Vv.elemAsDouble(r0 + c0 * Ry), v01 = Vv.elemAsDouble(r0 + (c0 + 1) * Ry);
-        const keel::f64 v10 = Vv.elemAsDouble(r0 + 1 + c0 * Ry), v11 = Vv.elemAsDouble(r0 + 1 + (c0 + 1) * Ry);
+        const keel::f64 u00 = uvd[r0 + c0 * Ry], u01 = uvd[r0 + (c0 + 1) * Ry];
+        const keel::f64 u10 = uvd[r0 + 1 + c0 * Ry], u11 = uvd[r0 + 1 + (c0 + 1) * Ry];
+        const keel::f64 v00 = vvd[r0 + c0 * Ry], v01 = vvd[r0 + (c0 + 1) * Ry];
+        const keel::f64 v10 = vvd[r0 + 1 + c0 * Ry], v11 = vvd[r0 + 1 + (c0 + 1) * Ry];
         if (!keel::is_finite(u00) || !keel::is_finite(u01) || !keel::is_finite(u10) || !keel::is_finite(u11)
             || !keel::is_finite(v00) || !keel::is_finite(v01) || !keel::is_finite(v10) || !keel::is_finite(v11))
             return false;
@@ -1051,9 +1073,11 @@ void streamCore(bool autoSlice, keel::ArrayRef<Value> args, keel::usize nargout,
                 seeds.emplace_back(xMin + (xMax - xMin) * (keel::as<keel::f64>(i) + 0.5) / 5.0,
                                    yMin + (yMax - yMin) * (keel::as<keel::f64>(j) + 0.5) / 5.0);
     } else if (args.size() >= 6) {
-        const keel::usize nS = keel::min(args[4].numel(), args[5].numel());
+        const keel::ArrayRef<keel::f64> sxv = args[4].viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> syv = args[5].viewDouble(scratch);
+        const keel::usize nS = keel::min(sxv.size(), syv.size());
         for (keel::usize k = 0; k < nS; ++k)
-            seeds.emplace_back(args[4].elemAsDouble(k), args[5].elemAsDouble(k));
+            seeds.emplace_back(sxv[k], syv[k]);
     }
 
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true);
@@ -1091,13 +1115,13 @@ void streamCore(bool autoSlice, keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleColumn(created.as_ref(), mr) : Value();
 }
 
-void streamline_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_streamline(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { streamCore(false, a, no, o, c); }
-void streamslice_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_streamslice(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { streamCore(true, a, no, o, c); }
 
-void triplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_triplot(keel::ArrayRef<Value> args, keel::usize nargout,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -1106,17 +1130,21 @@ void triplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     const keel::usize M = TRI.dims().rows(), N = xv.numel();
     if (yv.numel() != N || TRI.dims().cols() != 3 || M == 0) { outs[0] = Value(); return; }
 
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> triv = TRI.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xvd = xv.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> yvd = yv.viewDouble(scratch);
     keel::Array<keel::f64> px(mr), py(mr);
     for (keel::usize i = 0; i < M; ++i) {
-        const keel::usize a = keel::as<keel::usize>(TRI.elemAsDouble(i)) - 1;
-        const keel::usize b = keel::as<keel::usize>(TRI.elemAsDouble(i + M)) - 1;
-        const keel::usize c = keel::as<keel::usize>(TRI.elemAsDouble(i + 2 * M)) - 1;
+        const keel::usize a = keel::as<keel::usize>(triv[i]) - 1;
+        const keel::usize b = keel::as<keel::usize>(triv[i + M]) - 1;
+        const keel::usize c = keel::as<keel::usize>(triv[i + 2 * M]) - 1;
         if (a >= N || b >= N || c >= N) continue;
         if (!px.empty()) { px.push_back(keel::kNaN); py.push_back(keel::kNaN); }
-        px.push_back(xv.elemAsDouble(a)); py.push_back(yv.elemAsDouble(a));
-        px.push_back(xv.elemAsDouble(b)); py.push_back(yv.elemAsDouble(b));
-        px.push_back(xv.elemAsDouble(c)); py.push_back(yv.elemAsDouble(c));
-        px.push_back(xv.elemAsDouble(a)); py.push_back(yv.elemAsDouble(a));
+        px.push_back(xvd[a]); py.push_back(yvd[a]);
+        px.push_back(xvd[b]); py.push_back(yvd[b]);
+        px.push_back(xvd[c]); py.push_back(yvd[c]);
+        px.push_back(xvd[a]); py.push_back(yvd[a]);
     }
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true);
     const NodeId lid = scene.createChartNode(ClassId::Line, axId, true);
@@ -1134,8 +1162,8 @@ void triplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(lid, mr) : Value();
 }
 
-void voronoi_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_voronoi(keel::ArrayRef<Value> args, keel::usize nargout,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -1145,7 +1173,8 @@ void voronoi_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     if (yv.numel() != n || n < 3) { outs[0] = Value(); return; }
 
     keel::Array<keel::f64> X(n, 0.0, mr), Y(n, 0.0, mr);
-    for (keel::usize i = 0; i < n; ++i) { X[i] = xv.elemAsDouble(i); Y[i] = yv.elemAsDouble(i); }
+    xv.copyAsDouble(X.data());
+    yv.copyAsDouble(Y.data());
     auto sa2 = [&](keel::usize a, keel::usize b, keel::usize c) {
         return (X[b] - X[a]) * (Y[c] - Y[a]) - (Y[b] - Y[a]) * (X[c] - X[a]);
     };
@@ -1279,8 +1308,8 @@ void voronoi_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 }
 
-void parallelplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                            keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_parallelplot(keel::ArrayRef<Value> args, keel::usize nargout,
+                        keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -1288,6 +1317,8 @@ void parallelplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     const Value &T = args[0];
     const keel::usize R = T.dims().rows(), C = T.dims().cols();
     if (R == 0 || C == 0) { outs[0] = Value(); return; }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> tv = T.viewDouble(scratch);
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true);
     Value xv = Value::matrix(1, C, ValueType::DOUBLE, mr);
     for (keel::usize c = 0; c < C; ++c) xv.doubleDataMut()[c] = keel::as<keel::f64>(c + 1);
@@ -1295,7 +1326,7 @@ void parallelplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     for (keel::usize r = 0; r < R; ++r) {
         const NodeId lid = scene.createChartNode(ClassId::Line, axId, true);
         Value yv = Value::matrix(1, C, ValueType::DOUBLE, mr);
-        for (keel::usize c = 0; c < C; ++c) yv.doubleDataMut()[c] = T.elemAsDouble(r + c * R);
+        for (keel::usize c = 0; c < C; ++c) yv.doubleDataMut()[c] = tv[r + c * R];
         if (GraphicsNode *ln = scene.findNode(lid)) {
             ln->props.put(keel::String::from("XData", mr), xv);
             ln->props.put(keel::String::from("YData", mr), keel::move(yv));
@@ -1308,8 +1339,8 @@ void parallelplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
 
 // ── 3-D Volume / Vector Field Builtins (isosurface / coneplot / streamtube) ──
 
-void isosurface_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                          keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_isosurface(keel::ArrayRef<Value> args, keel::usize nargout,
+                      keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -1327,16 +1358,22 @@ void isosurface_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     const keel::usize M = V->dims().rows(), N = V->dims().cols(), P = V->dims().pages();
     if (M < 2 || N < 2 || P < 2) { outs[0] = Value(); return; }
 
-    keel::Array<keel::f64> Xs(N, 0.0, mr), Ys(M, 0.0, mr), Zs(P, 0.0, mr);
-    for (keel::usize j = 0; j < N; ++j) Xs[j] = (X && X->numel() >= M * N * P) ? X->elemAsDouble(j * M) : ((X && j < X->numel()) ? X->elemAsDouble(j) : keel::as<keel::f64>(j + 1));
-    for (keel::usize i = 0; i < M; ++i) Ys[i] = (Y && i < Y->numel()) ? Y->elemAsDouble(i) : keel::as<keel::f64>(i + 1);
-    for (keel::usize k = 0; k < P; ++k) Zs[k] = (Z && Z->numel() >= M * N * P) ? Z->elemAsDouble(k * M * N) : ((Z && k < Z->numel()) ? Z->elemAsDouble(k) : keel::as<keel::f64>(k + 1));
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> xv = X ? X->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::ArrayRef<keel::f64> yv = Y ? Y->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::ArrayRef<keel::f64> zv = Z ? Z->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::ArrayRef<keel::f64> vv = V->viewDouble(scratch);
 
-    auto vAt = [&](keel::usize i, keel::usize j, keel::usize k) { return V->elemAsDouble(k * M * N + j * M + i); };
+    keel::Array<keel::f64> Xs(N, 0.0, mr), Ys(M, 0.0, mr), Zs(P, 0.0, mr);
+    for (keel::usize j = 0; j < N; ++j) Xs[j] = (xv.size() >= M * N * P) ? xv[j * M] : ((j < xv.size()) ? xv[j] : keel::as<keel::f64>(j + 1));
+    for (keel::usize i = 0; i < M; ++i) Ys[i] = (i < yv.size()) ? yv[i] : keel::as<keel::f64>(i + 1);
+    for (keel::usize k = 0; k < P; ++k) Zs[k] = (zv.size() >= M * N * P) ? zv[k * M * N] : ((k < zv.size()) ? zv[k] : keel::as<keel::f64>(k + 1));
+
+    auto vAt = [&](keel::usize i, keel::usize j, keel::usize k) { return vv[k * M * N + j * M + i]; };
     if (!isoSet) {
         keel::f64 sum = 0.0; keel::usize cnt = 0;
         for (keel::usize i = 0; i < M * N * P; ++i) {
-            const keel::f64 v = V->elemAsDouble(i);
+            const keel::f64 v = vv[i];
             if (keel::is_finite(v)) { sum += v; ++cnt; }
         }
         iso = cnt > 0 ? sum / keel::as<keel::f64>(cnt) : 0.0;
@@ -1423,8 +1460,8 @@ void isosurface_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = Value();
 }
 
-void coneplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                        keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_coneplot(keel::ArrayRef<Value> args, keel::usize nargout,
+                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -1456,8 +1493,8 @@ void coneplot_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(pid, mr) : Value();
 }
 
-void streamtube_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                          keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_streamtube(keel::ArrayRef<Value> args, keel::usize nargout,
+                      keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -1471,8 +1508,8 @@ void streamtube_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
 
 // ── montage & Polar secondary builtins ──────────────────────────────────
 
-void montage_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_montage(keel::ArrayRef<Value> args, keel::usize nargout,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     if (args.empty()) { outs[0] = Value(); return; }
     auto *mr = ctx.engine->allocator();
@@ -1482,21 +1519,24 @@ void montage_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     keel::f64 bgVal = 0.0;
     const Value *indicesArg = nullptr;
     const Value *rangeArg = nullptr;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
     for (keel::usize i = 1; i + 1 < args.size(); i += 2) {
-        if (!args[i].isChar() && !args[i].isString()) continue;
+        if (!args[i].isText()) continue;
         const keel::String k = args[i].toString();
         const Value &v = args[i + 1];
         if (asciiEqualNoCase(k, "Size") && v.isNumeric() && v.numel() >= 2) {
-            const keel::f64 r = v.elemAsDouble(0), c = v.elemAsDouble(1);
+            const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
+            const keel::f64 r = dv[0], c = dv[1];
             if (keel::is_finite(r) && r > 0.0) reqRows = keel::as<keel::i32>(r);
             if (keel::is_finite(c) && c > 0.0) reqCols = keel::as<keel::i32>(c);
         } else if (asciiEqualNoCase(k, "BorderSize") && v.isNumeric() && v.numel() >= 1) {
-            const keel::f64 r = v.elemAsDouble(0);
-            const keel::f64 c = (v.numel() >= 2) ? v.elemAsDouble(1) : r;
+            const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
+            const keel::f64 r = dv[0];
+            const keel::f64 c = (dv.size() >= 2) ? dv[1] : r;
             if (keel::is_finite(r) && r >= 0.0) borderR = keel::as<keel::usize>(r);
             if (keel::is_finite(c) && c >= 0.0) borderC = keel::as<keel::usize>(c);
         } else if (asciiEqualNoCase(k, "BackgroundColor") && v.isNumeric() && v.numel() >= 1) {
-            bgVal = v.elemAsDouble(0);
+            bgVal = v.viewDouble(scratch)[0];
         } else if (asciiEqualNoCase(k, "Indices")) {
             indicesArg = &v;
         } else if (asciiEqualNoCase(k, "DisplayRange")) {
@@ -1509,7 +1549,7 @@ void montage_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     if (in.isCell()) {
         for (keel::usize i = 0; i < in.numel(); ++i) {
             const Value &el = in.cellAt(i);
-            if (el.isChar() || el.isString()) {
+            if (el.isText()) {
                 Value outV[1];
                 if (forwardExternal(ctx, "imread", keel::ArrayRef<Value>(&el, 1), 1, keel::MutArrayRef<Value>(outV, 1)))
                     frames.push_back(keel::move(outV[0]));
@@ -1525,20 +1565,22 @@ void montage_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
         if (nd <= 2) {
             frames.push_back(in);
         } else if (nd == 3) {
+            const keel::ArrayRef<keel::f64> inv = in.viewDouble(scratch);
             const keel::usize N = d.dim(2), plane = H * W;
             for (keel::usize f = 0; f < N; ++f) {
                 Value slice = Value::matrix(H, W, ValueType::DOUBLE, mr);
                 for (keel::usize p = 0; p < plane; ++p)
-                    slice.doubleDataMut()[p] = in.elemAsDouble(f * plane + p);
+                    slice.doubleDataMut()[p] = inv[f * plane + p];
                 frames.push_back(keel::move(slice));
             }
         } else {
+            const keel::ArrayRef<keel::f64> inv = in.viewDouble(scratch);
             const keel::usize C = d.dim(2), N = d.dim(3), plane = H * W, frameElems = plane * C;
             for (keel::usize f = 0; f < N; ++f) {
                 Value slice = (C == 1) ? Value::matrix(H, W, ValueType::DOUBLE, mr)
                                        : Value::matrix3d(H, W, C, ValueType::DOUBLE, mr);
                 for (keel::usize p = 0; p < frameElems; ++p)
-                    slice.doubleDataMut()[p] = in.elemAsDouble(f * frameElems + p);
+                    slice.doubleDataMut()[p] = inv[f * frameElems + p];
                 frames.push_back(keel::move(slice));
             }
         }
@@ -1549,8 +1591,9 @@ void montage_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
 
     keel::Array<keel::usize> sel(mr);
     if (indicesArg && indicesArg->isNumeric() && !indicesArg->isEmpty()) {
-        for (keel::usize i = 0; i < indicesArg->numel(); ++i) {
-            const keel::i64 ii = keel::as<keel::i64>(indicesArg->elemAsDouble(i));
+        const keel::ArrayRef<keel::f64> idv = indicesArg->viewDouble(scratch);
+        for (keel::usize i = 0; i < idv.size(); ++i) {
+            const keel::i64 ii = keel::as<keel::i64>(idv[i]);
             if (ii >= 1 && keel::as<keel::usize>(ii) <= frames.size())
                 sel.push_back(keel::as<keel::usize>(ii - 1));
         }
@@ -1589,6 +1632,7 @@ void montage_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
         const keel::usize gr = k / gridC, gcIdx = k % gridC;
         const keel::usize r0 = gr * cellH + borderR, c0 = gcIdx * cellW + borderC;
         const Value &fr = frames[sel[k]];
+        const keel::ArrayRef<keel::f64> frv = fr.viewDouble(scratch);
         const keel::usize fh = keel::min(fr.dims().rows(), tileH), fw = keel::min(fr.dims().cols(), tileW);
         const keel::usize fc = (fr.dims().ndim() >= 3) ? fr.dims().dim(2) : 1;
         const keel::usize fplane = fr.dims().rows() * fr.dims().cols();
@@ -1597,7 +1641,7 @@ void montage_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
             for (keel::usize c = 0; c < fw; ++c) {
                 for (keel::usize r = 0; r < fh; ++r) {
                     mosaic.doubleDataMut()[ch * outPlane + (c0 + c) * outH + (r0 + r)] =
-                        fr.elemAsDouble(srcCh * fplane + c * fr.dims().rows() + r);
+                        frv[srcCh * fplane + c * fr.dims().rows() + r];
                 }
             }
         }
@@ -1608,8 +1652,8 @@ void montage_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     forwardExternal(ctx, "imshow", showArgs.as_ref(), nargout, outs);
 }
 
-void compass_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                       keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_compass(keel::ArrayRef<Value> args, keel::usize nargout,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -1617,11 +1661,14 @@ void compass_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     const Value &U = args[0];
     const Value *V = (args.size() >= 2 && args[1].isNumeric()) ? &args[1] : nullptr;
     const keel::usize n = V ? keel::min(U.numel(), V->numel()) : U.numel();
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> uv = U.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> vv = V ? V->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true);
     keel::Array<NodeId> created(mr);
     for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 u = U.elemAsDouble(i);
-        const keel::f64 v = V ? V->elemAsDouble(i) : (U.isComplex() ? U.complexData()[i].imag() : 0.0);
+        const keel::f64 u = uv[i];
+        const keel::f64 v = V ? vv[i] : (U.isComplex() ? U.complexData()[i].imag() : 0.0);
         const NodeId lid = scene.createChartNode(ClassId::Line, axId, i == 0);
         Value xv = Value::matrix(1, 2, ValueType::DOUBLE, mr);
         Value yv = Value::matrix(1, 2, ValueType::DOUBLE, mr);
@@ -1637,14 +1684,14 @@ void compass_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleColumn(created.as_ref(), mr) : Value();
 }
 
-void polar_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_polar(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { forwardExternal(c, "polarplot", a, no, o); }
 
-void polarbubblechart_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_polarbubblechart(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { forwardExternal(c, "polarscatter", a, no, o); }
 
-void polarhistogram_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                              keel::MutArrayRef<Value> outs, CallContext &ctx)
+void scene_polarhistogram(keel::ArrayRef<Value> args, keel::usize nargout,
+                          keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -1654,12 +1701,16 @@ void polarhistogram_scene_reg(keel::ArrayRef<Value> args, keel::usize nargout,
         nbins = keel::max<keel::usize>(1, keel::as<keel::usize>(args[1].toScalar()));
     const keel::f64 twoPi = 2.0 * keel::kPi;
     keel::Array<keel::f64> counts(nbins, 0.0, mr);
-    for (keel::usize i = 0; i < args[0].numel(); ++i) {
-        keel::f64 th = keel::fmod(args[0].elemAsDouble(i), twoPi);
-        if (th < 0.0) th += twoPi;
-        keel::usize b = keel::as<keel::usize>(keel::floor(th / twoPi * keel::as<keel::f64>(nbins)));
-        if (b >= nbins) b = nbins - 1;
-        counts[b] += 1.0;
+    {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> thv = args[0].viewDouble(scratch);
+        for (keel::usize i = 0; i < thv.size(); ++i) {
+            keel::f64 th = keel::fmod(thv[i], twoPi);
+            if (th < 0.0) th += twoPi;
+            keel::usize b = keel::as<keel::usize>(keel::floor(th / twoPi * keel::as<keel::f64>(nbins)));
+            if (b >= nbins) b = nbins - 1;
+            counts[b] += 1.0;
+        }
     }
     const NodeId curAx = scene.currentAxesId();
     NodeId paxId = kInvalidNodeId;
@@ -1688,7 +1739,7 @@ void polarPropCore(const char *prop, keel::ArrayRef<Value> args, keel::usize nar
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx, true);
     NodeId paxId = (leadingAx != kInvalidNodeId) ? leadingAx : scene.currentAxesId();
     if (const GraphicsNode *cn = scene.findNode(paxId); !cn || cn->classId != ClassId::PolarAxes)
         paxId = scene.createPolarAxes();
@@ -1700,111 +1751,108 @@ void polarPropCore(const char *prop, keel::ArrayRef<Value> args, keel::usize nar
     outs[0] = (nargout >= 1) ? scene.getProperty(paxId, prop, mr) : Value();
 }
 
-void thetadir_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_thetadir(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { polarPropCore("ThetaDir", a, no, o, c); }
-void thetazero_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_thetazero(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { polarPropCore("ThetaZeroLocation", a, no, o, c); }
-void thetaticklabels_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_thetaticklabels(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { polarPropCore("ThetaTickLabel", a, no, o, c); }
-void rticklabels_scene_reg(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
+void scene_rticklabels(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { polarPropCore("RTickLabel", a, no, o, c); }
+
+constexpr SceneBuiltinEntry kSceneExtraEntries[] = {
+    // Layout / Camera / Interaction
+    {"layout", "waitbar",      &scene_waitbar},
+    {"layout", "whitebg",      &scene_whitebg},
+    {"layout", "colordef",     &scene_colordef},
+    {"layout", "xdir",         &scene_xdir},
+    {"layout", "ydir",         &scene_ydir},
+    {"layout", "colorscale",   &scene_colorscale},
+    {"layout", "pan3d",        &builtinNoop},
+    {"layout", "zoom3d",       &builtinNoop},
+    {"layout", "daspect",      &scene_daspect},
+    {"layout", "pbaspect",     &scene_pbaspect},
+    {"layout", "linkprop",     &builtinNoopRet1},
+    {"layout", "linkdata",     &builtinNoopRet1},
+    {"layout", "drawnow",      &builtinNoop},
+    {"layout", "camzoom",      &builtinNoop},
+    {"layout", "camorbit",     &builtinNoop},
+    {"layout", "campan",       &builtinNoop},
+    {"layout", "camroll",      &builtinNoop},
+    {"layout", "camdolly",     &builtinNoop},
+    {"layout", "camva",        &scene_camva},
+    {"layout", "camtarget",    &scene_camtarget},
+    {"layout", "campos",       &scene_campos},
+    {"layout", "camup",        &scene_camup},
+    {"layout", "camproj",      &scene_camproj},
+    {"layout", "xtickformat",  &scene_xtickformat},
+    {"layout", "ytickformat",  &scene_ytickformat},
+    {"layout", "ztickformat",  &scene_ztickformat},
+    {"layout", "xtickangle",   &scene_xtickangle},
+    {"layout", "ytickangle",   &scene_ytickangle},
+
+    // Statistical & 2D/3D extra charts
+    {"bar",     "cdfplot",        &scene_cdfplot},
+    {"bar",     "qqplot",         &scene_qqplot},
+    {"bar",     "pareto",         &scene_pareto},
+    {"bar",     "histfit",        &scene_histfit},
+    {"bar",     "spy",            &scene_spy},
+    {"bar",     "violinplot",     &scene_violinplot},
+    {"bar",     "bar3",           &scene_bar3},
+    {"bar",     "geoscatter",     &scene_geoscatter},
+    {"bar",     "geobubble",      &scene_geobubble},
+    {"bar",     "geolimits",      &scene_geolimits},
+    {"bar",     "geobasemap",     &scene_geobasemap},
+    {"bar",     "bubblechart",    &scene_bubblechart},
+    {"bar",     "bubblechart3",   &scene_bubblechart3},
+    {"bar",     "swarmchart",     &scene_swarmchart},
+    {"bar",     "swarmchart3",    &scene_swarmchart3},
+    {"bar",     "confusionchart", &scene_confusionchart},
+
+    // Line / Function / Flow / Geometry charts
+    {"line",    "feather",        &scene_feather},
+    {"line",    "ezplot",         &scene_ezplot},
+    {"line",    "ezsurf",         &scene_ezsurf},
+    {"line",    "ezsurfc",        &scene_ezsurfc},
+    {"line",    "ezmesh",         &scene_ezmesh},
+    {"line",    "ezcontour",      &scene_ezcontour},
+    {"line",    "fcontour",       &scene_fcontour},
+    {"line",    "fsurf",          &scene_fsurf},
+    {"line",    "fmesh",          &scene_fmesh},
+    {"line",    "streamline",     &scene_streamline},
+    {"line",    "streamslice",    &scene_streamslice},
+    {"line",    "geoplot",        &scene_geoplot},
+    {"line",    "triplot",        &scene_triplot},
+    {"line",    "voronoi",        &scene_voronoi},
+    {"line",    "parallelplot",   &scene_parallelplot},
+
+    // Surface / Volume / Lighting
+    {"surface", "isosurface",     &scene_isosurface},
+    {"surface", "coneplot",       &scene_coneplot},
+    {"surface", "streamtube",     &scene_streamtube},
+    {"surface", "lighting",       &scene_lighting},
+    {"surface", "material",       &scene_material},
+    {"surface", "surfl",          &scene_surfl},
+
+    // Image & Polar secondary builtins
+    {"image",   "montage",           &scene_montage},
+    {"polar",   "compass",           &scene_compass},
+    {"polar",   "polar",             &scene_polar},
+    {"polar",   "polarhistogram",    &scene_polarhistogram},
+    {"polar",   "polarbubblechart",  &scene_polarbubblechart},
+    {"polar",   "rose",              &scene_polarhistogram},
+    {"polar",   "thetadir",          &scene_thetadir},
+    {"polar",   "thetazero",         &scene_thetazero},
+    {"polar",   "thetazerolocation", &scene_thetazero},
+    {"polar",   "thetaticklabels",   &scene_thetaticklabels},
+    {"polar",   "rticklabels",       &scene_rticklabels},
+};
 
 } // anonymous namespace
 
 void registerSceneExtraBuiltins(Engine &engine)
 {
-    auto regBoth = [&](const char *sub, const char *name, BuiltinFn fn) {
-        engine.registerFunction("", name, fn);
-        keel::SmallString<64> ns("graphics.");
-        ns.append(sub);
-        engine.registerFunction(ns, name, fn);
-    };
-
-    // Layout / Camera / Interaction
-    regBoth("layout", "waitbar",      &waitbar_scene_reg);
-    regBoth("layout", "whitebg",      &whitebg_scene_reg);
-    regBoth("layout", "colordef",     &colordef_scene_reg);
-    regBoth("layout", "xdir",         &xdir_scene_reg);
-    regBoth("layout", "ydir",         &ydir_scene_reg);
-    regBoth("layout", "colorscale",   &colorscale_scene_reg);
-    regBoth("layout", "pan3d",        &sceneNoop_reg);
-    regBoth("layout", "zoom3d",       &sceneNoop_reg);
-    regBoth("layout", "daspect",      &daspect_scene_reg);
-    regBoth("layout", "pbaspect",     &pbaspect_scene_reg);
-    regBoth("layout", "linkprop",     &sceneNoopRet1_reg);
-    regBoth("layout", "linkdata",     &sceneNoopRet1_reg);
-    regBoth("layout", "drawnow",      &sceneNoop_reg);
-    regBoth("layout", "camzoom",      &sceneNoop_reg);
-    regBoth("layout", "camorbit",     &sceneNoop_reg);
-    regBoth("layout", "campan",       &sceneNoop_reg);
-    regBoth("layout", "camroll",      &sceneNoop_reg);
-    regBoth("layout", "camdolly",     &sceneNoop_reg);
-    regBoth("layout", "camva",        &camva_scene_reg);
-    regBoth("layout", "camtarget",    &camtarget_scene_reg);
-    regBoth("layout", "campos",       &campos_scene_reg);
-    regBoth("layout", "camup",        &camup_scene_reg);
-    regBoth("layout", "camproj",      &camproj_scene_reg);
-    regBoth("layout", "xtickformat",  &xtickformat_scene_reg);
-    regBoth("layout", "ytickformat",  &ytickformat_scene_reg);
-    regBoth("layout", "ztickformat",  &ztickformat_scene_reg);
-    regBoth("layout", "xtickangle",   &xtickangle_scene_reg);
-    regBoth("layout", "ytickangle",   &ytickangle_scene_reg);
-
-    // Statistical & 2D/3D extra charts
-    regBoth("bar",     "cdfplot",        &cdfplot_scene_reg);
-    regBoth("bar",     "qqplot",         &qqplot_scene_reg);
-    regBoth("bar",     "pareto",         &pareto_scene_reg);
-    regBoth("bar",     "histfit",        &histfit_scene_reg);
-    regBoth("bar",     "spy",            &spy_scene_reg);
-    regBoth("bar",     "violinplot",     &violinplot_scene_reg);
-    regBoth("bar",     "bar3",           &bar3_scene_reg);
-    regBoth("bar",     "geoscatter",     &geoscatter_scene_reg);
-    regBoth("bar",     "geobubble",      &geobubble_scene_reg);
-    regBoth("bar",     "geolimits",      &geolimits_scene_reg);
-    regBoth("bar",     "geobasemap",     &geobasemap_scene_reg);
-    regBoth("bar",     "bubblechart",    &bubblechart_scene_reg);
-    regBoth("bar",     "bubblechart3",   &bubblechart3_scene_reg);
-    regBoth("bar",     "swarmchart",     &swarmchart_scene_reg);
-    regBoth("bar",     "swarmchart3",    &swarmchart3_scene_reg);
-    regBoth("bar",     "confusionchart", &confusionchart_scene_reg);
-
-    // Line / Function / Flow / Geometry charts
-    regBoth("line",    "feather",        &feather_scene_reg);
-    regBoth("line",    "ezplot",         &ezplot_scene_reg);
-    regBoth("line",    "ezsurf",         &ezsurf_scene_reg);
-    regBoth("line",    "ezsurfc",        &ezsurfc_scene_reg);
-    regBoth("line",    "ezmesh",         &ezmesh_scene_reg);
-    regBoth("line",    "ezcontour",      &ezcontour_scene_reg);
-    regBoth("line",    "fcontour",       &fcontour_scene_reg);
-    regBoth("line",    "fsurf",          &fsurf_scene_reg);
-    regBoth("line",    "fmesh",          &fmesh_scene_reg);
-    regBoth("line",    "streamline",     &streamline_scene_reg);
-    regBoth("line",    "streamslice",    &streamslice_scene_reg);
-    regBoth("line",    "geoplot",        &geoplot_scene_reg);
-    regBoth("line",    "triplot",        &triplot_scene_reg);
-    regBoth("line",    "voronoi",        &voronoi_scene_reg);
-    regBoth("line",    "parallelplot",   &parallelplot_scene_reg);
-
-    // Surface / Volume / Lighting
-    regBoth("surface", "isosurface",     &isosurface_scene_reg);
-    regBoth("surface", "coneplot",       &coneplot_scene_reg);
-    regBoth("surface", "streamtube",     &streamtube_scene_reg);
-    regBoth("surface", "lighting",       &lighting_scene_reg);
-    regBoth("surface", "material",       &material_scene_reg);
-    regBoth("surface", "surfl",          &surfl_scene_reg);
-
-    // Image & Polar secondary builtins
-    regBoth("image",   "montage",           &montage_scene_reg);
-    regBoth("polar",   "compass",           &compass_scene_reg);
-    regBoth("polar",   "polar",             &polar_scene_reg);
-    regBoth("polar",   "polarhistogram",    &polarhistogram_scene_reg);
-    regBoth("polar",   "polarbubblechart",  &polarbubblechart_scene_reg);
-    regBoth("polar",   "rose",              &polarhistogram_scene_reg);
-    regBoth("polar",   "thetadir",          &thetadir_scene_reg);
-    regBoth("polar",   "thetazero",         &thetazero_scene_reg);
-    regBoth("polar",   "thetazerolocation", &thetazero_scene_reg);
-    regBoth("polar",   "thetaticklabels",   &thetaticklabels_scene_reg);
-    regBoth("polar",   "rticklabels",       &rticklabels_scene_reg);
+    registerSceneEntries(engine, kSceneExtraEntries);
 }
 
 } // namespace numkit::gfx::detail

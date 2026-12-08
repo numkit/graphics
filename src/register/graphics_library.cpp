@@ -17,6 +17,8 @@
 #include <numkit/graphics/library.hpp>
 #include <numkit/value/error.hpp>
 
+#include "scene_helpers.hpp"
+
 namespace numkit::gfx {
 
 namespace {
@@ -120,8 +122,8 @@ void registerFigureExport(Engine &engine);
 
 namespace {
 
-void set_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-             keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_set(keel::ArrayRef<Value> args, keel::usize nargout,
+                 keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     if (gfx::detail::trySceneSet(args, nargout, outs, ctx))
         return;
@@ -132,8 +134,8 @@ void set_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     throw Error("Invalid or deleted object.", 0, 0, "set", "", "numkit:graphics:InvalidHandle");
 }
 
-void get_reg(keel::ArrayRef<Value> args, keel::usize,
-             keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_get(keel::ArrayRef<Value> args, keel::usize,
+                 keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     if (gfx::detail::trySceneGet(args, outs, ctx))
         return;
@@ -144,40 +146,40 @@ void get_reg(keel::ArrayRef<Value> args, keel::usize,
     throw Error("Invalid or deleted object.", 0, 0, "get", "", "numkit:graphics:InvalidHandle");
 }
 
-void findobj_reg(keel::ArrayRef<Value> args, keel::usize,
-                 keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_findobj(keel::ArrayRef<Value> args, keel::usize,
+                     keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     if (gfx::detail::trySceneFind(args, /*includeHidden=*/false, outs, ctx))
         return;
     outs[0] = numkit::gfx::scene(coreEngine(ctx)).makeHandleColumn({}, ctx.engine->allocator());
 }
 
-void findall_reg(keel::ArrayRef<Value> args, keel::usize,
-                 keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_findall(keel::ArrayRef<Value> args, keel::usize,
+                     keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     if (gfx::detail::trySceneFind(args, /*includeHidden=*/true, outs, ctx))
         return;
     outs[0] = numkit::gfx::scene(coreEngine(ctx)).makeHandleColumn({}, ctx.engine->allocator());
 }
 
-void isgraphics_reg(keel::ArrayRef<Value> args, keel::usize,
-                    keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_isgraphics(keel::ArrayRef<Value> args, keel::usize,
+                        keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     if (gfx::detail::trySceneIsGraphics(args, outs, ctx))
         return;
     outs[0] = args.empty() ? Value() : Value::logicalScalar(false, ctx.engine->allocator());
 }
 
-void ishandle_reg(keel::ArrayRef<Value> args, keel::usize,
-                  keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_ishandle(keel::ArrayRef<Value> args, keel::usize,
+                      keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     if (gfx::detail::trySceneIsHandle(args, outs, ctx))
         return;
     outs[0] = args.empty() ? Value() : Value::logicalScalar(false, ctx.engine->allocator());
 }
 
-void isvalid_reg(keel::ArrayRef<Value> args, keel::usize,
-                 keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_isvalid(keel::ArrayRef<Value> args, keel::usize,
+                     keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     if (gfx::detail::trySceneIsValid(args, outs, ctx))
         return;
@@ -188,21 +190,15 @@ void isvalid_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = args.empty() ? Value() : Value::logicalScalar(false, ctx.engine->allocator());
 }
 
-void graphicsNoop_reg(keel::ArrayRef<Value>, keel::usize nargout,
-                      keel::MutArrayRef<Value> outs, CallContext &ctx)
-{
-    outs[0] = (nargout >= 1) ? Value::scalar(1.0, ctx.engine->allocator()) : Value();
-}
-
-void uicontrol_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                   keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_uicontrol(keel::ArrayRef<Value> args, keel::usize nargout,
+                       keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     const gfx::NodeId fid = scene.ensureCurrentFigure();
     const gfx::NodeId id = scene.createChartNode(gfx::ClassId::TextBox, fid, false);
     for (keel::usize i = 0; i + 1 < args.size(); i += 2) {
-        if (!args[i].isChar() && !args[i].isString()) continue;
+        if (!args[i].isText()) continue;
         const keel::String nm = args[i].toString();
         if (scene.hasProperty(id, nm))
             scene.setProperty(id, nm, args[i + 1], mr);
@@ -210,12 +206,12 @@ void uicontrol_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(id, mr) : Value();
 }
 
-void videoWriter_reg(keel::ArrayRef<Value> args, keel::usize,
-                     keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_videoWriter(keel::ArrayRef<Value> args, keel::usize,
+                         keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();
     Value s = Value::structure(mr);
-    const keel::String fn = (!args.empty() && (args[0].isChar() || args[0].isString()))
+    const keel::String fn = (!args.empty() && args[0].isText())
                                 ? args[0].toString() : keel::String::from("output.avi");
     s.setFieldAll("Filename", Value::fromString(fn, mr));
     s.setFieldAll("FrameRate", Value::scalar(30.0, mr));
@@ -223,20 +219,20 @@ void videoWriter_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = keel::move(s);
 }
 
-void open_reg(keel::ArrayRef<Value>, keel::usize nargout,
-              keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_open(keel::ArrayRef<Value>, keel::usize nargout,
+                  keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     outs[0] = (nargout >= 1) ? Value::structure(ctx.engine->allocator()) : Value();
 }
 
-void writeVideo_reg(keel::ArrayRef<Value>, keel::usize,
-                    keel::MutArrayRef<Value> outs, CallContext &)
+void builtin_writeVideo(keel::ArrayRef<Value>, keel::usize,
+                        keel::MutArrayRef<Value> outs, CallContext &)
 {
     outs[0] = Value();
 }
 
-void graphStub_reg(keel::ArrayRef<Value> args, keel::usize,
-                   keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_graphStub(keel::ArrayRef<Value> args, keel::usize,
+                       keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();
     Value s = Value::structure(mr);
@@ -244,13 +240,13 @@ void graphStub_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = keel::move(s);
 }
 
-void datacursormode_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                        keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_datacursormode(keel::ArrayRef<Value> args, keel::usize nargout,
+                            keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();
     keel::String enableStr = keel::String::from("on");
     for (keel::usize i = 0; i < args.size(); ++i) {
-        if (args[i].isChar() || args[i].isString()) {
+        if (args[i].isText()) {
             const keel::String tok = args[i].toString();
             if (tok.equals_ignore_ascii_case("off"))
                 enableStr = keel::String::from("off");
@@ -270,8 +266,8 @@ void datacursormode_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 }
 
-void listfonts_reg(keel::ArrayRef<Value> args, keel::usize,
-                   keel::MutArrayRef<Value> outs, CallContext &ctx)
+void builtin_listfonts(keel::ArrayRef<Value> args, keel::usize,
+                       keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();
     keel::Array<keel::String> fonts = figrender::listSystemFonts();
@@ -297,8 +293,8 @@ void listfonts_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = keel::move(c);
 }
 
-void lsline_reg(keel::ArrayRef<Value>, keel::usize nargout, keel::MutArrayRef<Value> outs,
-                CallContext &ctx)
+void builtin_lsline(keel::ArrayRef<Value>, keel::usize nargout, keel::MutArrayRef<Value> outs,
+                    CallContext &ctx)
 {
     auto &sc = gfx::scene(coreEngine(ctx));
     const gfx::NodeId axId = sc.ensureCurrentAxes();
@@ -306,40 +302,35 @@ void lsline_reg(keel::ArrayRef<Value>, keel::usize nargout, keel::MutArrayRef<Va
     outs[0] = (nargout >= 1) ? sc.makeHandleValue(lid, ctx.engine->allocator()) : Value();
 }
 
-struct GfxRegEntry {
-    const char *name;
-    void (*fn)(keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value>, CallContext &);
+constexpr BuiltinEntry kHandleAccessorFns[] = {
+    {"set",        &builtin_set},
+    {"get",        &builtin_get},
+    {"findobj",    &builtin_findobj},
+    {"findall",    &builtin_findall},
+    {"isgraphics", &builtin_isgraphics},
+    {"ishandle",   &builtin_ishandle},
+    {"isvalid",    &builtin_isvalid},
 };
 
-constexpr GfxRegEntry kHandleAccessorFns[] = {
-    {"set",        &set_reg},
-    {"get",        &get_reg},
-    {"findobj",    &findobj_reg},
-    {"findall",    &findall_reg},
-    {"isgraphics", &isgraphics_reg},
-    {"ishandle",   &ishandle_reg},
-    {"isvalid",    &isvalid_reg},
-};
-
-constexpr GfxRegEntry kMiscGfxFns[] = {
-    {"shg",         &graphicsNoop_reg},
-    {"refreshdata", &graphicsNoop_reg},
-    {"datetick",    &graphicsNoop_reg},
-    {"uicontrol",   &uicontrol_reg},
-    {"VideoWriter", &videoWriter_reg},
-    {"open",        &open_reg},
-    {"writeVideo",  &writeVideo_reg},
-    {"digraph",     &graphStub_reg},
-    {"graph",       &graphStub_reg},
-    {"plotmatrix",  &graphicsNoop_reg},
-    {"makedatatip", &graphicsNoop_reg},
-    {"sound",       &graphicsNoop_reg},
-    {"soundsc",     &graphicsNoop_reg},
-    {"zplane",         &graphicsNoop_reg},
-    {"datacursormode", &datacursormode_reg},
-    {"createDatatip",  &datacursormode_reg},
-    {"listfonts",      &listfonts_reg},
-    {"lsline",         &lsline_reg},
+constexpr BuiltinEntry kMiscGfxFns[] = {
+    {"shg",            &gfx::detail::builtinNoop},
+    {"refreshdata",    &gfx::detail::builtinNoop},
+    {"datetick",       &gfx::detail::builtinNoop},
+    {"uicontrol",      &builtin_uicontrol},
+    {"VideoWriter",    &builtin_videoWriter},
+    {"open",           &builtin_open},
+    {"writeVideo",     &builtin_writeVideo},
+    {"digraph",        &builtin_graphStub},
+    {"graph",          &builtin_graphStub},
+    {"plotmatrix",     &gfx::detail::builtinNoop},
+    {"makedatatip",    &gfx::detail::builtinNoop},
+    {"sound",          &gfx::detail::builtinNoop},
+    {"soundsc",        &gfx::detail::builtinNoop},
+    {"zplane",         &gfx::detail::builtinNoop},
+    {"datacursormode", &builtin_datacursormode},
+    {"createDatatip",  &builtin_datacursormode},
+    {"listfonts",      &builtin_listfonts},
+    {"lsline",         &builtin_lsline},
 };
 
 } // anonymous namespace
@@ -348,11 +339,9 @@ void GraphicsLibrary::install(Engine &engine)
 {
     (void)gfx::scene(engine); // ensure GraphicsSceneAttachment is attached
     gfx::detail::registerSceneGraphics(engine);
-    for (const auto &entry : kHandleAccessorFns)
-        engine.registerFunction("", entry.name, entry.fn);
+    gfx::detail::registerBareEntries(engine, kHandleAccessorFns);
     registerFigureExport(engine);
-    for (const auto &entry : kMiscGfxFns)
-        engine.registerFunction("", entry.name, entry.fn);
+    gfx::detail::registerBareEntries(engine, kMiscGfxFns);
 }
 
 } // namespace numkit

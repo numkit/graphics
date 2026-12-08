@@ -1,13 +1,13 @@
-// src/bundle/src/register/graphics/export_reg.cpp
+// src/register/figure_export.cpp
 //
 // saveas / exportgraphics / print — engine-side figure export (portion
 // 32). The renderer itself is core-free (figure/figure_render.hpp: a
-// pixel-space display list + SVG and RGB backends); this reg glue owns
-// the MATLAB argument forms, turns the RGB buffer into encoded image
+// pixel-space display list + SVG and RGB backends); this glue owns
+// the reference-engine argument forms, turns the RGB buffer into encoded image
 // bytes via the image toolbox, and writes through the engine fs.
 //
 // Supported output: .svg (vector) + everything imwriteToBytes encodes
-// (.png/.jpg/.bmp/.tga/.pnm/.tif). Unsupported documented MATLAB
+// (.png/.jpg/.bmp/.tga/.pnm/.tif). Unsupported documented reference-engine
 // formats (.pdf/.eps/.fig/.emf) throw a clear "not supported" — filed
 // in bugs/opened/graphics/figure-export-gaps.md, never silent.
 
@@ -32,10 +32,7 @@
 
 #include <keel/number.h>
 
-namespace numkit::gfx {
-bool projectSceneFigureToRenderState(const GraphicsScene &scene, NodeId figId,
-                                     FigureState &out, keel::Allocator *mr);
-} // namespace numkit::gfx
+#include "scene_helpers.hpp"
 
 namespace numkit {
 
@@ -266,7 +263,7 @@ ExportArgs parseExportArgs(Engine &engine, keel::ArrayRef<Value> args,
             }
             continue;
         }
-        if (!a.isChar() && !a.isString())
+        if (!a.isText())
             continue;   // numeric noise (e.g. ignored Name-Value values)
         keel::String s = a.toString();
         keel::String sl = s.clone();
@@ -297,7 +294,7 @@ ExportArgs parseExportArgs(Engine &engine, keel::ArrayRef<Value> args,
             }
             if (sl == "padding") {
                 const Value &pv = args[i + 1];
-                if (pv.isChar() || pv.isString()) {
+                if (pv.isText()) {
                     keel::String ps = pv.toString();
                     ps.to_ascii_lower_in_place();
                     if (ps == "figure") {
@@ -405,8 +402,8 @@ void runExport(Engine &engine, const ExportArgs &ea, const char *who)
     rp.fs->writeFileBytes(rp.path, keel::StringRef(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
 }
 
-void saveas_reg(keel::ArrayRef<Value> args, keel::usize,
-                keel::MutArrayRef<Value> outs, CallContext &ctx)
+void export_saveas(keel::ArrayRef<Value> args, keel::usize,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 1, 3, "saveas");
     // saveas(filename) targets the current figure.
@@ -418,8 +415,8 @@ void saveas_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = Value();
 }
 
-void exportgraphics_reg(keel::ArrayRef<Value> args, keel::usize,
-                        keel::MutArrayRef<Value> outs, CallContext &ctx)
+void export_exportgraphics(keel::ArrayRef<Value> args, keel::usize,
+                           keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, "exportgraphics");
     ExportArgs ea = parseExportArgs(coreEngine(ctx), args,
@@ -430,8 +427,8 @@ void exportgraphics_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = Value();
 }
 
-void print_reg(keel::ArrayRef<Value> args, keel::usize,
-               keel::MutArrayRef<Value> outs, CallContext &ctx)
+void export_print(keel::ArrayRef<Value> args, keel::usize,
+                  keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 1, "print");
     auto &eng = coreEngine(ctx);
@@ -451,14 +448,8 @@ void print_reg(keel::ArrayRef<Value> args, keel::usize,
     outs[0] = Value();
 }
 
-void graphicsNoop_reg(keel::ArrayRef<Value>, keel::usize,
-                      keel::MutArrayRef<Value> outs, CallContext &)
-{
-    if (!outs.empty()) outs[0] = Value();
-}
-
-void newplot_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                 keel::MutArrayRef<Value> outs, CallContext &ctx)
+void export_newplot(keel::ArrayRef<Value> args, keel::usize nargout,
+                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -482,8 +473,8 @@ void newplot_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(axId, mr) : Value();
 }
 
-void getframe_reg(keel::ArrayRef<Value> args, keel::usize,
-                  keel::MutArrayRef<Value> outs, CallContext &ctx)
+void export_getframe(keel::ArrayRef<Value> args, keel::usize,
+                     keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 0, 2, "getframe");
     auto *mr = ctx.engine->allocator();
@@ -513,8 +504,8 @@ void getframe_reg(keel::ArrayRef<Value> args, keel::usize,
     if (!outs.empty()) outs[0] = keel::move(s);
 }
 
-void frame2im_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                  keel::MutArrayRef<Value> outs, CallContext &ctx)
+void export_frame2im(keel::ArrayRef<Value> args, keel::usize nargout,
+                     keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 1, 1, "frame2im");
     auto *mr = ctx.engine->allocator();
@@ -531,8 +522,8 @@ void frame2im_reg(keel::ArrayRef<Value> args, keel::usize nargout,
     if (nargout >= 2 && outs.size() >= 2) outs[1] = keel::move(cmap);
 }
 
-void im2frame_reg(keel::ArrayRef<Value> args, keel::usize,
-                  keel::MutArrayRef<Value> outs, CallContext &ctx)
+void export_im2frame(keel::ArrayRef<Value> args, keel::usize,
+                     keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 1, 2, "im2frame");
     auto *mr = ctx.engine->allocator();
@@ -542,16 +533,8 @@ void im2frame_reg(keel::ArrayRef<Value> args, keel::usize,
     if (!outs.empty()) outs[0] = keel::move(s);
 }
 
-void chartNoop_reg(keel::ArrayRef<Value>, keel::usize nargout,
-                   keel::MutArrayRef<Value> outs, CallContext &ctx)
-{
-    numkit::gfx::scene(coreEngine(ctx)).ensureCurrentFigure();
-    if (!outs.empty())
-        outs[0] = (nargout >= 1) ? Value::scalar(1.0, ctx.engine->allocator()) : Value();
-}
-
-void dendrogram_reg(keel::ArrayRef<Value> args, keel::usize nargout,
-                    keel::MutArrayRef<Value> outs, CallContext &ctx)
+void export_dendrogram(keel::ArrayRef<Value> args, keel::usize nargout,
+                       keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     numkit::gfx::scene(coreEngine(ctx)).ensureCurrentAxes();
     auto *mr = ctx.engine->allocator();
@@ -582,7 +565,7 @@ void evalColormap(const char *cname, keel::ArrayRef<Value> args,
     argcheck::checkNargin(args.size(), 0, 1, cname);
     auto *mr = ctx.engine->allocator();
     keel::usize m = 256;
-    if (!args.empty() && args[0].isScalar() && !args[0].isChar() && !args[0].isString()) {
+    if (!args.empty() && args[0].isScalar() && !args[0].isText()) {
         keel::f64 mv = args[0].toScalar();
         m = (mv >= 0.0) ? keel::as<keel::usize>(mv) : 0;
     }
@@ -829,8 +812,8 @@ void evalColormap(const char *cname, keel::ArrayRef<Value> args,
 }
 
 template <const char *Palette>
-void colormap_reg(keel::ArrayRef<Value> args, keel::usize,
-                  keel::MutArrayRef<Value> outs, CallContext &ctx)
+void export_colormap(keel::ArrayRef<Value> args, keel::usize,
+                     keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     evalColormap(Palette, args, outs, ctx);
 }
@@ -852,51 +835,45 @@ constexpr char kPalViridis[] = "viridis";
 constexpr char kPalPink[]    = "pink";
 constexpr char kPalLines[]   = "lines";
 
-struct ExportRegEntry {
-    const char *name;
-    void (*fn)(keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value>, CallContext &);
-};
-
-constexpr ExportRegEntry kExportFns[] = {
-    {"saveas",         &saveas_reg},
-    {"exportgraphics", &exportgraphics_reg},
-    {"print",          &print_reg},
-    {"shading",        &graphicsNoop_reg},
-    {"movie",          &graphicsNoop_reg},
-    {"getframe",       &getframe_reg},
-    {"frame2im",       &frame2im_reg},
-    {"im2frame",       &im2frame_reg},
-    {"imtool",         &chartNoop_reg},
-    {"implay",         &chartNoop_reg},
-    {"newplot",        &newplot_reg},
-    {"zoom",           &chartNoop_reg},
-    {"pan",            &chartNoop_reg},
-    {"rotate3d",       &chartNoop_reg},
-    {"dendrogram",     &dendrogram_reg},
-    {"parula",         &colormap_reg<kPalParula>},
-    {"turbo",          &colormap_reg<kPalTurbo>},
-    {"jet",            &colormap_reg<kPalJet>},
-    {"hot",            &colormap_reg<kPalHot>},
-    {"cool",           &colormap_reg<kPalCool>},
-    {"gray",           &colormap_reg<kPalGray>},
-    {"bone",           &colormap_reg<kPalBone>},
-    {"copper",         &colormap_reg<kPalCopper>},
-    {"spring",         &colormap_reg<kPalSpring>},
-    {"summer",         &colormap_reg<kPalSummer>},
-    {"autumn",         &colormap_reg<kPalAutumn>},
-    {"winter",         &colormap_reg<kPalWinter>},
-    {"hsv",            &colormap_reg<kPalHsv>},
-    {"viridis",        &colormap_reg<kPalViridis>},
-    {"pink",           &colormap_reg<kPalPink>},
-    {"lines",          &colormap_reg<kPalLines>},
+constexpr BuiltinEntry kExportFns[] = {
+    {"saveas",         &export_saveas},
+    {"exportgraphics", &export_exportgraphics},
+    {"print",          &export_print},
+    {"shading",        &gfx::detail::builtinNoop},
+    {"movie",          &gfx::detail::builtinNoop},
+    {"getframe",       &export_getframe},
+    {"frame2im",       &export_frame2im},
+    {"im2frame",       &export_im2frame},
+    {"imtool",         &gfx::detail::builtinNoop},
+    {"implay",         &gfx::detail::builtinNoop},
+    {"newplot",        &export_newplot},
+    {"zoom",           &gfx::detail::builtinNoop},
+    {"pan",            &gfx::detail::builtinNoop},
+    {"rotate3d",       &gfx::detail::builtinNoop},
+    {"dendrogram",     &export_dendrogram},
+    {"parula",         &export_colormap<kPalParula>},
+    {"turbo",          &export_colormap<kPalTurbo>},
+    {"jet",            &export_colormap<kPalJet>},
+    {"hot",            &export_colormap<kPalHot>},
+    {"cool",           &export_colormap<kPalCool>},
+    {"gray",           &export_colormap<kPalGray>},
+    {"bone",           &export_colormap<kPalBone>},
+    {"copper",         &export_colormap<kPalCopper>},
+    {"spring",         &export_colormap<kPalSpring>},
+    {"summer",         &export_colormap<kPalSummer>},
+    {"autumn",         &export_colormap<kPalAutumn>},
+    {"winter",         &export_colormap<kPalWinter>},
+    {"hsv",            &export_colormap<kPalHsv>},
+    {"viridis",        &export_colormap<kPalViridis>},
+    {"pink",           &export_colormap<kPalPink>},
+    {"lines",          &export_colormap<kPalLines>},
 };
 
 } // anonymous namespace
 
 void registerFigureExport(Engine &engine)
 {
-    for (const auto &entry : kExportFns)
-        engine.registerFunction("", entry.name, entry.fn);
+    gfx::detail::registerBareEntries(engine, kExportFns);
 }
 
 } // namespace numkit
