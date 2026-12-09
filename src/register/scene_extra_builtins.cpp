@@ -891,11 +891,12 @@ void scene_feather(keel::ArrayRef<Value> args, keel::usize nargout,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> uv = U.viewDouble(scratch);
     const keel::ArrayRef<keel::f64> vv = V ? V->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::ArrayRef<keel::c64> ucv = (!V && U.isComplex()) ? U.viewComplex(scratch) : keel::ArrayRef<keel::c64>{};
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true);
     keel::Array<NodeId> created(mr);
     for (keel::usize i = 0; i < n; ++i) {
         const keel::f64 u = uv[i];
-        const keel::f64 v = V ? vv[i] : (U.isComplex() ? U.complexData()[i].imag() : 0.0);
+        const keel::f64 v = V ? vv[i] : (U.isComplex() ? ucv[i].imag() : 0.0);
         const keel::f64 x0 = keel::as<keel::f64>(i + 1);
         const NodeId lid = scene.createChartNode(ClassId::Line, axId, i == 0);
         Value xv = Value::matrix(1, 2, ValueType::DOUBLE, mr);
@@ -1663,11 +1664,12 @@ void scene_compass(keel::ArrayRef<Value> args, keel::usize nargout,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> uv = U.viewDouble(scratch);
     const keel::ArrayRef<keel::f64> vv = V ? V->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::ArrayRef<keel::c64> ucv = (!V && U.isComplex()) ? U.viewComplex(scratch) : keel::ArrayRef<keel::c64>{};
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true);
     keel::Array<NodeId> created(mr);
     for (keel::usize i = 0; i < n; ++i) {
         const keel::f64 u = uv[i];
-        const keel::f64 v = V ? vv[i] : (U.isComplex() ? U.complexData()[i].imag() : 0.0);
+        const keel::f64 v = V ? vv[i] : (U.isComplex() ? ucv[i].imag() : 0.0);
         const NodeId lid = scene.createChartNode(ClassId::Line, axId, i == 0);
         Value xv = Value::matrix(1, 2, ValueType::DOUBLE, mr);
         Value yv = Value::matrix(1, 2, ValueType::DOUBLE, mr);

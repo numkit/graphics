@@ -286,8 +286,10 @@ void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
                 Value xv = Value::forDimsUninit(Dims(1, n), ValueType::DOUBLE, mr);
                 Value yv = Value::forDimsUninit(Dims(1, n), ValueType::DOUBLE, mr);
                 if (n > 0) {
-                    keel::vmath::real(a0.complexData(), xv.doubleDataMut(), n);
-                    keel::vmath::imag(a0.complexData(), yv.doubleDataMut(), n);
+                    keel::ArenaTemp scratch = keel::get_scratch(mr);
+                    const auto cv = a0.viewComplex(scratch);
+                    keel::vmath::real(cv.data(), xv.doubleDataMut(), n);
+                    keel::vmath::imag(cv.data(), yv.doubleDataMut(), n);
                 }
                 addOneLine(xv, yv);
             } else if (a0.dims().rows() > 1 && a0.dims().cols() > 1) {
