@@ -7,7 +7,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(FetchContent)
 
-if(NOT TARGET numkit)
+if(NOT TARGET numkit_engine)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../numkit/CMakeLists.txt")
         set(NUMKIT_BUILD_CLI OFF CACHE BOOL "" FORCE)
         set(NUMKIT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -86,39 +86,34 @@ target_include_directories(numkit_graphics
 )
 
 target_link_libraries(numkit_graphics
-    PUBLIC numkit
+    PUBLIC numkit_engine
     PRIVATE numkit_math keel::font keel::imagefile
 )
 
-add_library(numkit_graphics_hook OBJECT src/graphics_hook.cpp)
-target_include_directories(numkit_graphics_hook PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
-target_link_libraries(numkit_graphics_hook PRIVATE numkit)
-target_link_libraries(numkit_graphics INTERFACE $<TARGET_OBJECTS:numkit_graphics_hook>)
-
-add_library(numkit_graphics_c SHARED src/c_api_gfx.cpp)
-add_library(numkit::graphics_c ALIAS numkit_graphics_c)
-target_compile_definitions(numkit_graphics_c PRIVATE NUMKIT_GFX_C_BUILD=1)
-target_include_directories(numkit_graphics_c
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-)
-target_link_libraries(numkit_graphics_c
-    PUBLIC numkit_c
-    PRIVATE numkit numkit_graphics
-)
-if(APPLE)
-    set_target_properties(numkit_graphics_c PROPERTIES
-        BUILD_RPATH "@loader_path;@loader_path/.."
-        INSTALL_RPATH "@loader_path"
+if(TARGET numkit_c)
+    add_library(numkit_graphics_c SHARED src/c_api_gfx.cpp)
+    add_library(numkit::graphics_c ALIAS numkit_graphics_c)
+    target_compile_definitions(numkit_graphics_c PRIVATE NUMKIT_GFX_C_BUILD=1)
+    target_include_directories(numkit_graphics_c
+        PUBLIC
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include>
     )
-elseif(UNIX)
-    set_target_properties(numkit_graphics_c PROPERTIES
-        BUILD_RPATH "$ORIGIN;$ORIGIN/.."
-        INSTALL_RPATH "$ORIGIN"
+    target_link_libraries(numkit_graphics_c
+        PUBLIC numkit_c
+        PRIVATE numkit numkit_graphics
     )
+    if(APPLE)
+        set_target_properties(numkit_graphics_c PROPERTIES
+            BUILD_RPATH "@loader_path;@loader_path/.."
+            INSTALL_RPATH "@loader_path"
+        )
+    elseif(UNIX)
+        set_target_properties(numkit_graphics_c PROPERTIES
+            BUILD_RPATH "$ORIGIN;$ORIGIN/.."
+            INSTALL_RPATH "$ORIGIN"
+        )
+    endif()
 endif()
 
 if(MSVC)
@@ -156,10 +151,12 @@ if(NUMKIT_GRAPHICS_BUILD_TESTS AND NUMKIT_BUILD_TESTS)
     endif()
     add_test(NAME numkit_graphics_test COMMAND numkit_graphics_test)
 
-    add_executable(numkit_graphics_c_test tests/graphics_c_api_test.cpp)
-    target_link_libraries(numkit_graphics_c_test PRIVATE numkit_graphics_c numkit_c GTest::gtest_main)
-    if(MSVC)
-        target_compile_options(numkit_graphics_c_test PRIVATE /W4 /MP /bigobj)
+    if(TARGET numkit_graphics_c AND TARGET numkit_c)
+        add_executable(numkit_graphics_c_test tests/graphics_c_api_test.cpp)
+        target_link_libraries(numkit_graphics_c_test PRIVATE numkit_graphics_c numkit_c GTest::gtest_main)
+        if(MSVC)
+            target_compile_options(numkit_graphics_c_test PRIVATE /W4 /MP /bigobj)
+        endif()
+        add_test(NAME numkit_graphics_c_test COMMAND numkit_graphics_c_test)
     endif()
-    add_test(NAME numkit_graphics_c_test COMMAND numkit_graphics_c_test)
 endif()

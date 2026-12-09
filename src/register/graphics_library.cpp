@@ -333,6 +333,24 @@ constexpr BuiltinEntry kMiscGfxFns[] = {
     {"lsline",         &builtin_lsline},
 };
 
+constexpr HelpItem kGfxHelp[] = {
+    {"figure", "figure([N])", "Create or focus figure window"},
+    {"axes", "axes(...)", "Create axes in current figure"},
+    {"subplot", "subplot(M, N, P)", "Create axes in tiled positions"},
+    {"plot", "plot(X, Y, [LINESPEC])", "2-D line plot"},
+    {"scatter", "scatter(X, Y, [S, C])", "2-D scatter plot"},
+    {"bar", "bar([X], Y)", "Bar graph"},
+    {"hist", "hist(Y, [N])", "Histogram"},
+    {"imagesc", "imagesc(C)", "Display image with scaled colors"},
+    {"surf", "surf(X, Y, Z)", "3-D shaded surface plot"},
+    {"xlabel", "xlabel(TXT)", "Label x-axis"},
+    {"ylabel", "ylabel(TXT)", "Label y-axis"},
+    {"title", "title(TXT)", "Add title to current axes"},
+    {"legend", "legend(LABELS)", "Add legend to current axes"},
+    {"hold", "hold('on'|'off')", "Retain current plot"},
+    {"grid", "grid('on'|'off')", "Display axes grid lines"},
+};
+
 } // anonymous namespace
 
 void GraphicsLibrary::install(Engine &engine)
@@ -342,6 +360,8 @@ void GraphicsLibrary::install(Engine &engine)
     gfx::detail::registerBareEntries(engine, kHandleAccessorFns);
     registerFigureExport(engine);
     gfx::detail::registerBareEntries(engine, kMiscGfxFns);
+    engine.registerHelpTopic("graphics", "2-D/3-D plotting, figures, and graphics scene export.",
+                             false, keel::ArrayRef<HelpItem>(kGfxHelp));
 }
 
 } // namespace numkit

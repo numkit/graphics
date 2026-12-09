@@ -6,7 +6,7 @@
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/string.h>
-#include <numkit/core/c_api.h>
+#include <numkit/bundle/c_api.h>
 #include <numkit/core/engine.hpp>
 #include <numkit/graphics/c_api.h>
 #include <numkit/graphics/graphics_scene.hpp>

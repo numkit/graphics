@@ -7,7 +7,7 @@
 #ifndef NUMKIT_GRAPHICS_C_API_H
 #define NUMKIT_GRAPHICS_C_API_H
 
-#include <numkit/core/c_api.h>
+#include <numkit/bundle/c_api.h>
 
 #ifdef __cplusplus
 extern "C" {

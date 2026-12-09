@@ -14,7 +14,8 @@
 
 #include <keel/core.h>
 #include <numkit/core/engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/graphics/library.hpp>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <string>
@@ -43,6 +44,7 @@ public:
     {
         capturedOutput.clear();
         engine.setOutputFunc([this](keel::StringRef s) { capturedOutput.append(s.data(), s.size()); });
+        GraphicsLibrary::install(engine);
 
 
         // No implicit import: the bare-name resolver reaches every

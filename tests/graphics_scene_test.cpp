@@ -616,6 +616,7 @@ TEST_P(GraphicsSceneTest, Phase4DirectSceneExportAndReactiveRollback)
 
     // 2. ReactiveSession checkpoints & rolls back GraphicsScene cleanly across hold on ticks
     numkit::StandardEngine rEng;
+    numkit::GraphicsLibrary::install(rEng);
     numkit::ReactiveSession rs(rEng);
     const char *script =
         "gain = 2;\n"
