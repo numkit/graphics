@@ -8,16 +8,29 @@
 #include <keel/string.h>
 #include <numkit/core/c_api.h>
 #include <numkit/core/engine.hpp>
+#include <numkit/graphics/c_api.h>
 #include <numkit/graphics/graphics_scene.hpp>
+#include <numkit/graphics/library.hpp>
 #include <numkit/value/c_api_bridge.hpp>
 #include <numkit/value/error.hpp>
 
 #include <exception>
 
 namespace numkit::c_abi {
-Engine *unwrapEngine(numkit_engine_ctx *ctx) noexcept;
-const Engine *unwrapEngineConst(const numkit_engine_ctx *ctx) noexcept;
+NUMKIT_ENGINE_API Engine *unwrapEngine(numkit_engine_ctx *ctx) noexcept;
+NUMKIT_ENGINE_API const Engine *unwrapEngineConst(const numkit_engine_ctx *ctx) noexcept;
+NUMKIT_ENGINE_API void registerEngineInitHook(void (*hook)(Engine &));
 } // namespace numkit::c_abi
+
+namespace {
+struct GfxCAbiInitRegistrar {
+    GfxCAbiInitRegistrar()
+    {
+        numkit::c_abi::registerEngineInitHook(&numkit::GraphicsLibrary::install);
+    }
+};
+const GfxCAbiInitRegistrar gGfxCAbiInitRegistrar{};
+} // namespace
 
 extern "C" {
 
