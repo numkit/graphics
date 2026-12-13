@@ -267,7 +267,7 @@ struct PlotFontCache {
         }
 
         for (const keel::String &root : roots) {
-            (void)keel::fs_walk_dir(root, [&](const keel::DirEntry &e) -> bool {
+            keel::discard(keel::fs_walk_dir(root, [&](const keel::DirEntry &e) -> bool {
                 if (!e.is_file)
                     return true;
                 if (!endsWithNoCase(e.name, ".ttf") && !endsWithNoCase(e.name, ".otf"))
@@ -292,7 +292,7 @@ struct PlotFontCache {
                 ce.monospace = tmp.is_monospace();
                 catalog.push_back(keel::move(ce));
                 return true;
-            });
+            }));
         }
     }
 

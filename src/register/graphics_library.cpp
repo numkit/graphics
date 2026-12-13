@@ -355,7 +355,7 @@ constexpr HelpItem kGfxHelp[] = {
 
 void GraphicsLibrary::install(Engine &engine)
 {
-    (void)gfx::scene(engine); // ensure GraphicsSceneAttachment is attached
+    keel::discard(gfx::scene(engine)); // ensure GraphicsSceneAttachment is attached
     gfx::detail::registerSceneGraphics(engine);
     gfx::detail::registerBareEntries(engine, kHandleAccessorFns);
     registerFigureExport(engine);

@@ -1290,7 +1290,7 @@ keel::Array<TexRun> parseTexScriptRuns(keel::StringRef line)
                 if (next < line.size() && line[next] == '}') ++next;
             } else {
                 const keel::usize start = next;
-                (void)keel::utf8_decode_next(line, next);
+                keel::discard(keel::utf8_decode_next(line, next));
                 body = keel::String::from(line.substr(start, next - start));
             }
             if (!body.empty()) {

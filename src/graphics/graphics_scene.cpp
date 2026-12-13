@@ -405,7 +405,7 @@ void GraphicsScene::updateCurrentFigureAfterRemoval()
 
 void GraphicsScene::deleteNode(NodeId id, bool force)
 {
-    (void)force;
+    keel::unused(force);
     if (id == kPlaceholderNodeId)
         return;
     if (id == kRootNodeId) {

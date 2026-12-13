@@ -1500,7 +1500,7 @@ void scene_streamtube(keel::ArrayRef<Value> args, keel::usize nargout,
     auto *mr = ctx.engine->allocator();
     const NodeId axId = scene.prepareAxesForPlot(kInvalidNodeId, true, true);
     const NodeId sid = scene.createChartNode(ClassId::Surface, axId, false);
-    (void)args;
+    keel::unused(args);
     setView3D(scene, axId, mr);
     scene.recomputeAxesAutoLimits(axId, mr);
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(sid, mr) : Value();
