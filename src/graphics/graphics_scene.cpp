@@ -41,7 +41,7 @@ Value makeHandleWithScene(keel::StringRef className, NodeId id, keel::i32 numeri
     payload->inScene = true;
     payload->className = keel::String::from(className, res);
     st->native = keel::move(payload);
-    return Value::object(className, keel::move(st), isHandle, res);
+    return objects::create(className, keel::move(st), isHandle, res);
 }
 
 keel::StringRef resolveHiddenPropAlias(const GraphicsScene &scene,
@@ -931,7 +931,7 @@ Value GraphicsScene::makeEmptyPlaceholder(keel::Allocator *mr) const
 {
     auto *res = mr ? mr : mr_;
     keel::Array<keel::Arc<ObjectState>> emptyStates(res);
-    return Value::objectArray(kPlaceholderClass, Dims(keel::usize(0), keel::usize(0)),
+    return objects::createArray(kPlaceholderClass, Dims(keel::usize(0), keel::usize(0)),
                               keel::move(emptyStates), /*isHandle=*/true, res);
 }
 
@@ -987,7 +987,7 @@ Value GraphicsScene::makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocato
         st->native = keel::move(payload);
         states.push_back(keel::move(st));
     }
-    return Value::objectArray(commonCls ? commonCls : kPlaceholderClass,
+    return objects::createArray(commonCls ? commonCls : kPlaceholderClass,
                               Dims(ids.size(), 1), keel::move(states),
                               /*isHandle=*/true, res);
 }
@@ -1217,9 +1217,9 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
         // or `cb.Label.String = 'y'`), where the runtime writes back the identical handle.
         if (spec->kind == PropKind::Handle && val.isObject() && isSceneGraphicsHandle(val)) {
             const Value cur = getProperty(id, spec->name, res);
-            if (cur.isObject() && cur.objectCount() == val.objectCount() && cur.objectCount() > 0) {
+            if (cur.isObject() && objects::count(cur) == objects::count(val) && objects::count(cur) > 0) {
                 bool same = true;
-                for (keel::usize i = 0; i < cur.objectCount(); ++i) {
+                for (keel::usize i = 0; i < objects::count(cur); ++i) {
                     keel::i32 idA = -1, idB = -1;
                     bool scA = false, scB = false;
                     if (!graphicsHandleAt(cur, i, idA, scA) || !graphicsHandleAt(val, i, idB, scB)

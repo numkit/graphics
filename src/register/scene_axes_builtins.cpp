@@ -25,6 +25,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/object.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -513,7 +514,7 @@ void scene_linkaxes(keel::ArrayRef<Value> args, keel::usize,
 
     keel::Array<NodeId> ids(mr);
     if (args[0].isObject()) {
-        for (keel::usize i = 0; i < args[0].objectCount(); ++i) {
+        for (keel::usize i = 0; i < numkit::objects::count(args[0]); ++i) {
             keel::i32 id = -1;
             bool inSc = false;
             if (graphicsHandleAt(args[0], i, id, inSc) && inSc)
@@ -841,7 +842,7 @@ void constantLineHelper(char axisChar, keel::ArrayRef<Value> args, keel::usize n
     }
     const bool okCoord = args[idx].isNumeric() || args[idx].isLogical()
         || (args[idx].isObject() && !isSceneGraphicsHandle(args[idx])
-            && (args[idx].objectClassNameRef() == "datetime" || args[idx].objectClassNameRef() == "duration"));
+            && (numkit::objects::classNameRef(args[idx]) == "datetime" || numkit::objects::classNameRef(args[idx]) == "duration"));
     if (!okCoord) {
         throw Error("xline/yline: numeric intercept value is required.",
                     0, 0, axisChar == 'x' ? "xline" : "yline", "", "numkit:graphics:InvalidArgument");
@@ -1400,7 +1401,7 @@ void extractTargetRoots(GraphicsScene &scene, keel::ArrayRef<Value> args,
 {
     nextIdx = 0;
     if (!args.empty() && args[0].isObject() && isSceneGraphicsHandle(args[0])) {
-        for (keel::usize i = 0; i < args[0].objectCount(); ++i) {
+        for (keel::usize i = 0; i < numkit::objects::count(args[0]); ++i) {
             keel::i32 hid = -1;
             bool inSc = false;
             if (graphicsHandleAt(args[0], i, hid, inSc) && inSc && scene.findNode(hid))

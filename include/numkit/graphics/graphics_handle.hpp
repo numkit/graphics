@@ -49,9 +49,9 @@ struct GraphicsHandlePayload : public NativePayload
 // NOT a discriminator — the payload is.
 [[nodiscard]] inline keel::i32 graphicsHandleIdOf(const Value &v)
 {
-    if (!v.isObject() || v.objectCount() == 0)
+    if (!v.isObject() || objects::count(v) == 0)
         return -1;
-    auto *st = v.objectStateConst();
+    auto *st = objects::stateConst(v);
     if (!st || !st->native)
         return -1;
     auto *p = dynamic_cast<const GraphicsHandlePayload *>(st->native.get());
@@ -60,9 +60,9 @@ struct GraphicsHandlePayload : public NativePayload
 
 [[nodiscard]] inline bool isSceneGraphicsHandle(const Value &v)
 {
-    if (!v.isObject() || v.objectCount() == 0)
+    if (!v.isObject() || objects::count(v) == 0)
         return false;
-    auto *st = v.objectStateConst();
+    auto *st = objects::stateConst(v);
     if (!st || !st->native)
         return false;
     auto *p = dynamic_cast<const GraphicsHandlePayload *>(st->native.get());
@@ -72,9 +72,9 @@ struct GraphicsHandlePayload : public NativePayload
 inline bool graphicsHandleAt(const Value &v, keel::usize idx,
                              keel::i32 &idOut, bool &inSceneOut)
 {
-    if (!v.isObject() || idx >= v.objectCount())
+    if (!v.isObject() || idx >= objects::count(v))
         return false;
-    const ObjectState *st = v.objectStateAt(idx);
+    const ObjectState *st = objects::stateAt(v, idx);
     if (!st || !st->native)
         return false;
     auto *p = dynamic_cast<const GraphicsHandlePayload *>(st->native.get());
@@ -96,7 +96,7 @@ inline bool graphicsHandleAt(const Value &v, keel::usize idx,
     payload->handleId = id;
     payload->className = keel::String::from(className, res);
     st->native = keel::move(payload);
-    return Value::object(className, keel::move(st), /*isHandle=*/true, res);
+    return objects::create(className, keel::move(st), /*isHandle=*/true, res);
 }
 
 [[nodiscard]] inline Value makeGraphicsHandleValue(keel::StringRef className, keel::i32 id,
@@ -110,7 +110,7 @@ inline bool graphicsHandleAt(const Value &v, keel::usize idx,
     payload->numericValue = numericVal;
     payload->className = keel::String::from(className, res);
     st->native = keel::move(payload);
-    return Value::object(className, keel::move(st), /*isHandle=*/true, res);
+    return objects::create(className, keel::move(st), /*isHandle=*/true, res);
 }
 
 } // namespace numkit

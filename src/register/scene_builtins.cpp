@@ -181,12 +181,12 @@ void sceneEqOp(Value &, keel::ArrayRef<Value> args, keel::usize,
     const Value &a = args[0];
     const Value &b = args[1];
     auto elemId = [](const Value &v, keel::usize idx, keel::i32 &idOut, bool &inSc) -> bool {
-        if (v.isObject() && v.objectCount() > 0)
+        if (v.isObject() && numkit::objects::count(v) > 0)
             return graphicsHandleAt(v, idx, idOut, inSc);
         return false;
     };
-    const keel::usize na = a.isObject() ? a.objectCount() : a.numel();
-    const keel::usize nb = b.isObject() ? b.objectCount() : b.numel();
+    const keel::usize na = a.isObject() ? numkit::objects::count(a) : a.numel();
+    const keel::usize nb = b.isObject() ? numkit::objects::count(b) : b.numel();
     if (na == 0 || nb == 0) {
         outs[0] = Value::matrix(0, 0, ValueType::LOGICAL, mr);
         return;
@@ -218,7 +218,7 @@ void sceneNeOp(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
 
 keel::String sceneDispText(Engine &engine, const Value &self)
 {
-    if (self.objectCount() != 1)
+    if (numkit::objects::count(self) != 1)
         return {};
     NodeId id = kInvalidNodeId;
     if (!extractSceneHandle(self, id))
@@ -493,7 +493,7 @@ void scene_gobjects(keel::ArrayRef<Value> args, keel::usize,
         st->native = keel::move(payload);
         states.push_back(keel::move(st));
     }
-    outs[0] = Value::objectArray("matlab.graphics.GraphicsPlaceholder",
+    outs[0] = numkit::objects::createArray("matlab.graphics.GraphicsPlaceholder",
                                  Dims(r, c), keel::move(states),
                                  /*isHandle=*/true, res);
 }
@@ -574,7 +574,7 @@ void scene_close(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 
     if (args[0].isObject()) {
-        for (keel::usize k = 0; k < args[0].objectCount(); ++k) {
+        for (keel::usize k = 0; k < numkit::objects::count(args[0]); ++k) {
             keel::i32 id = -1;
             bool inSc = false;
             if (!graphicsHandleAt(args[0], k, id, inSc) || !inSc || id == kPlaceholderNodeId)
@@ -666,10 +666,10 @@ void scene_copyobj(keel::ArrayRef<Value> args, keel::usize,
                     0, 0, "copyobj", "", "numkit:graphics:InvalidParent");
     }
 
-    if (args[0].isObject() && args[0].objectCount() > 1) {
+    if (args[0].isObject() && numkit::objects::count(args[0]) > 1) {
         keel::Array<NodeId> created(mr);
-        created.reserve(args[0].objectCount());
-        for (keel::usize k = 0; k < args[0].objectCount(); ++k) {
+        created.reserve(numkit::objects::count(args[0]));
+        for (keel::usize k = 0; k < numkit::objects::count(args[0]); ++k) {
             keel::i32 srcId = -1;
             bool inSc = false;
             if (!graphicsHandleAt(args[0], k, srcId, inSc) || !inSc)
@@ -691,8 +691,8 @@ void scene_reset(keel::ArrayRef<Value> args, keel::usize,
 {
     argcheck::checkNargin(args.size(), 1, 1, "reset");
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
-    if (args[0].isObject() && args[0].objectCount() > 0) {
-        for (keel::usize k = 0; k < args[0].objectCount(); ++k) {
+    if (args[0].isObject() && numkit::objects::count(args[0]) > 0) {
+        for (keel::usize k = 0; k < numkit::objects::count(args[0]); ++k) {
             keel::i32 id = -1;
             bool inSc = false;
             if (graphicsHandleAt(args[0], k, id, inSc) && inSc && id != kPlaceholderNodeId)
@@ -736,7 +736,7 @@ bool trySceneGet(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, Call
 
     // Empty handle array ([] or 0x0 GraphicsPlaceholder): valid no-op in get()
     if ((args[0].isNumeric() && args[0].isEmpty())
-        || (args[0].isObject() && args[0].objectCount() == 0)) {
+        || (args[0].isObject() && numkit::objects::count(args[0]) == 0)) {
         outs[0] = (args.size() >= 2 && args[1].isCell())
                       ? Value::cell(0, args[1].numel(), mr)
                       : Value::matrix(0, 0, ValueType::DOUBLE, mr);
@@ -746,7 +746,7 @@ bool trySceneGet(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, Call
     if (!isSceneGraphicsHandle(args[0]))
         return false;
 
-    const keel::usize nObjs = args[0].objectCount();
+    const keel::usize nObjs = numkit::objects::count(args[0]);
     if (nObjs == 1) {
         const NodeId id = graphicsHandleIdOf(args[0]);
         if (args.size() == 1) {
@@ -816,7 +816,7 @@ bool trySceneSet(keel::ArrayRef<Value> args, keel::usize nargout,
 
     // Empty handle array ([] or 0x0 GraphicsPlaceholder): valid no-op in set()
     if ((args[0].isNumeric() && args[0].isEmpty())
-        || (args[0].isObject() && args[0].objectCount() == 0)) {
+        || (args[0].isObject() && numkit::objects::count(args[0]) == 0)) {
         outs[0] = Value();
         return true;
     }
@@ -825,7 +825,7 @@ bool trySceneSet(keel::ArrayRef<Value> args, keel::usize nargout,
     if (args[0].isNumeric() && !args[0].isComplex() && args[0].numel() == 1 && args[0].toScalar() == 0.0) {
         targets.push_back(kRootNodeId);
     } else if (isSceneGraphicsHandle(args[0])) {
-        const keel::usize nObjs = args[0].objectCount();
+        const keel::usize nObjs = numkit::objects::count(args[0]);
         targets.reserve(nObjs);
         for (keel::usize i = 0; i < nObjs; ++i) {
             keel::i32 id = -1;
@@ -905,9 +905,9 @@ bool trySceneIsValid(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, 
     if (args.empty() || !args[0].isObject())
         return false;
     auto *mr = ctx.engine->allocator();
-    const keel::usize n = args[0].objectCount();
+    const keel::usize n = numkit::objects::count(args[0]);
     if (n == 0) {
-        if (args[0].objectClassNameRef() == "matlab.graphics.GraphicsPlaceholder") {
+        if (numkit::objects::classNameRef(args[0]) == "matlab.graphics.GraphicsPlaceholder") {
             outs[0] = Value::matrix(args[0].dims().rows(), args[0].dims().cols(), ValueType::LOGICAL, mr);
             return true;
         }
@@ -935,8 +935,8 @@ bool trySceneIsGraphics(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> out
     if (args.empty())
         return false;
     auto *mr = ctx.engine->allocator();
-    if (args[0].isObject() && args[0].objectCount() == 0
-        && args[0].objectClassNameRef() == "matlab.graphics.GraphicsPlaceholder") {
+    if (args[0].isObject() && numkit::objects::count(args[0]) == 0
+        && numkit::objects::classNameRef(args[0]) == "matlab.graphics.GraphicsPlaceholder") {
         outs[0] = Value::matrix(args[0].dims().rows(), args[0].dims().cols(), ValueType::LOGICAL, mr);
         return true;
     }
@@ -946,7 +946,7 @@ bool trySceneIsGraphics(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> out
     const auto &scene = numkit::gfx::scene(coreEngine(ctx));
     const bool checkType = (args.size() >= 2 && args[1].isText());
     const keel::String wantType = checkType ? args[1].toString() : keel::String{};
-    const keel::usize n = args[0].objectCount();
+    const keel::usize n = numkit::objects::count(args[0]);
     Value res = Value::matrix(args[0].dims().rows(), args[0].dims().cols(), ValueType::LOGICAL, mr);
     keel::u8 *dst = res.logicalDataMut();
     for (keel::usize i = 0; i < n; ++i) {
@@ -998,7 +998,7 @@ bool trySceneFind(keel::ArrayRef<Value> args, bool includeHidden,
             roots.push_back(kRootNodeId);
             idx = 1;
         } else if (isSceneGraphicsHandle(args[0])) {
-            for (keel::usize i = 0; i < args[0].objectCount(); ++i) {
+            for (keel::usize i = 0; i < numkit::objects::count(args[0]); ++i) {
                 keel::i32 id = -1;
                 bool inSc = false;
                 if (graphicsHandleAt(args[0], i, id, inSc) && inSc && scene.findNode(id))

@@ -16,6 +16,7 @@
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/graphics/library.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/object.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -56,7 +57,7 @@ public:
     {
         keel::i32 sceneId = -1;
         bool inScene = false;
-        if (obj.isObject() && obj.objectCount() == 1
+        if (obj.isObject() && objects::count(obj) == 1
             && graphicsHandleAt(obj, 0, sceneId, inScene) && inScene) {
             handledOut = true;
             return scene_.hasProperty(sceneId, propName);
@@ -68,7 +69,7 @@ public:
     bool deleteObjectHandles(const Value &obj) override
     {
         bool anyHandled = false;
-        for (keel::usize k = 0; k < obj.objectCount(); ++k) {
+        for (keel::usize k = 0; k < objects::count(obj); ++k) {
             keel::i32 hid = -1;
             bool inScene = false;
             if (!graphicsHandleAt(obj, k, hid, inScene))
@@ -183,7 +184,7 @@ void builtin_isvalid(keel::ArrayRef<Value> args, keel::usize,
 {
     if (gfx::detail::trySceneIsValid(args, outs, ctx))
         return;
-    if (!args.empty() && args[0].isObject() && args[0].objectIsHandle()) {
+    if (!args.empty() && args[0].isObject() && objects::isHandle(args[0])) {
         outs[0] = coreEngine(ctx).isValidHandleObject(args[0]);
         return;
     }

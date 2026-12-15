@@ -12,13 +12,14 @@
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/object.hpp>
 
 namespace numkit::gfx::detail {
 
 inline bool extractSceneHandle(const Value &v, NodeId &idOut,
                                bool requireScalar = false) noexcept
 {
-    if (requireScalar && v.objectCount() != 1)
+    if (requireScalar && numkit::objects::count(v) != 1)
         return false;
     keel::i32 id = -1;
     bool inScene = false;

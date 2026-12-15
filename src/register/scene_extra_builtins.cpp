@@ -20,6 +20,7 @@
 #include <numkit/math.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/object.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -39,7 +40,7 @@ bool forwardExternal(CallContext &ctx, keel::StringRef name, keel::ArrayRef<Valu
 Value toCallableHandle(const Value &v, CallContext &ctx, const char *varList, keel::Allocator *mr)
 {
     if (v.isFuncHandle()) return v;
-    if (v.isObject() && (v.objectClassNameRef() == "sym" || v.objectClassNameRef() == "symfun")) {
+    if (v.isObject() && (numkit::objects::classNameRef(v) == "sym" || numkit::objects::classNameRef(v) == "symfun")) {
         const ExternalFunc *mf = ctx.engine->findExternal("matlabFunction", ctx.env);
         if (!mf) mf = ctx.engine->findExternal("cas.matlabFunction", ctx.env);
         if (mf) {

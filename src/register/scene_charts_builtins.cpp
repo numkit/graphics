@@ -29,6 +29,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/subscripts.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/object.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -41,7 +42,7 @@ inline bool isPlottableCoord(const Value &v) noexcept
     if (v.isNumeric() || v.isLogical())
         return true;
     if (v.isObject() && !isSceneGraphicsHandle(v)) {
-        const keel::StringRef cn = v.objectClassNameRef();
+        const keel::StringRef cn = numkit::objects::classNameRef(v);
         return cn == "datetime" || cn == "duration" || cn == "categorical";
     }
     return false;
@@ -1938,7 +1939,7 @@ void scene_fplot(keel::ArrayRef<Value> args, keel::usize nargout,
     if (args[idx].isFuncHandle()) {
         fn = args[idx++];
     } else if (args[idx].isObject()
-               && (args[idx].objectClassNameRef() == "sym" || args[idx].objectClassNameRef() == "symfun")) {
+               && (numkit::objects::classNameRef(args[idx]) == "sym" || numkit::objects::classNameRef(args[idx]) == "symfun")) {
         const ExternalFunc *mf = ctx.engine->findExternal("matlabFunction", ctx.env);
         if (!mf) mf = ctx.engine->findExternal("cas.matlabFunction", ctx.env);
         if (!mf) {
@@ -3164,7 +3165,7 @@ Value toParamHandle(const Value &v, CallContext &ctx, keel::Allocator *mr)
 {
     if (v.isFuncHandle())
         return v;
-    if (v.isObject() && (v.objectClassNameRef() == "sym" || v.objectClassNameRef() == "symfun")) {
+    if (v.isObject() && (numkit::objects::classNameRef(v) == "sym" || numkit::objects::classNameRef(v) == "symfun")) {
         const ExternalFunc *mf = ctx.engine->findExternal("matlabFunction", ctx.env);
         if (!mf) mf = ctx.engine->findExternal("cas.matlabFunction", ctx.env);
         if (mf) {
