@@ -10,6 +10,7 @@
 #include <keel/string.h>
 #include <numkit/graphics/property_schema.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::gfx {
 
@@ -679,12 +680,12 @@ const ClassSchema &constantLineSchema() noexcept { return kConstantLineSchema; }
 
 Value makeDefaultLayoutStruct(keel::Allocator *mr)
 {
-    Value lo = Value::structure(mr);
-    lo.setField(0, "Tile", Value::scalar(1.0, mr));
+    Value lo = structs::create(mr);
+    structs::setField(lo, 0, "Tile", Value::scalar(1.0, mr));
     Value sp = Value::matrix(1, 2, ValueType::DOUBLE, mr);
     sp.doubleDataMut()[0] = 1.0;
     sp.doubleDataMut()[1] = 1.0;
-    lo.setField(0, "TileSpan", keel::move(sp));
+    structs::setField(lo, 0, "TileSpan", keel::move(sp));
     return lo;
 }
 

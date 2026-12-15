@@ -18,6 +18,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -212,19 +213,19 @@ void builtin_videoWriter(keel::ArrayRef<Value> args, keel::usize,
                          keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();
-    Value s = Value::structure(mr);
+    Value s = structs::create(mr);
     const keel::String fn = (!args.empty() && args[0].isText())
                                 ? args[0].toString() : keel::String::from("output.avi");
-    s.setFieldAll("Filename", Value::fromString(fn, mr));
-    s.setFieldAll("FrameRate", Value::scalar(30.0, mr));
-    s.setFieldAll("Quality", Value::scalar(75.0, mr));
+    structs::setFieldAll(s, "Filename", Value::fromString(fn, mr));
+    structs::setFieldAll(s, "FrameRate", Value::scalar(30.0, mr));
+    structs::setFieldAll(s, "Quality", Value::scalar(75.0, mr));
     outs[0] = keel::move(s);
 }
 
 void builtin_open(keel::ArrayRef<Value>, keel::usize nargout,
                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    outs[0] = (nargout >= 1) ? Value::structure(ctx.engine->allocator()) : Value();
+    outs[0] = (nargout >= 1) ? structs::create(ctx.engine->allocator()) : Value();
 }
 
 void builtin_writeVideo(keel::ArrayRef<Value>, keel::usize,
@@ -237,8 +238,8 @@ void builtin_graphStub(keel::ArrayRef<Value> args, keel::usize,
                        keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();
-    Value s = Value::structure(mr);
-    if (!args.empty()) s.setFieldAll("Adj", args[0]);
+    Value s = structs::create(mr);
+    if (!args.empty()) structs::setFieldAll(s, "Adj", args[0]);
     outs[0] = keel::move(s);
 }
 
@@ -257,11 +258,11 @@ void builtin_datacursormode(keel::ArrayRef<Value> args, keel::usize nargout,
         }
     }
     if (nargout >= 1) {
-        Value s = Value::structure(mr);
-        s.setFieldAll("Enable", Value::fromString(enableStr, mr));
-        s.setFieldAll("SnapToDataVertex", Value::fromString("on", mr));
-        s.setFieldAll("DisplayStyle", Value::fromString("datatip", mr));
-        s.setFieldAll("UpdateFcn", Value::Empty);
+        Value s = structs::create(mr);
+        structs::setFieldAll(s, "Enable", Value::fromString(enableStr, mr));
+        structs::setFieldAll(s, "SnapToDataVertex", Value::fromString("on", mr));
+        structs::setFieldAll(s, "DisplayStyle", Value::fromString("datatip", mr));
+        structs::setFieldAll(s, "UpdateFcn", Value::Empty);
         outs[0] = keel::move(s);
     } else {
         outs[0] = Value();

@@ -16,6 +16,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::gfx {
 
@@ -1783,11 +1784,11 @@ Value GraphicsScene::getAllPropertiesStruct(NodeId id, keel::Allocator *mr) cons
     if (!n)
         throw Error("Invalid or deleted object.", 0, 0, "get", "", "numkit:graphics:InvalidHandle");
     const ClassSchema &schema = schemaFor(n->classId);
-    Value st = Value::structure(res);
+    Value st = structs::create(res);
     for (keel::usize i = 0; i < schema.propCount; ++i) {
         if (schema.props[i].isHidden())
             continue;
-        st.setField(0, schema.props[i].name, getProperty(id, schema.props[i].name, res));
+        structs::setField(st, 0, schema.props[i].name, getProperty(id, schema.props[i].name, res));
     }
     return st;
 }
@@ -1826,12 +1827,12 @@ Value GraphicsScene::getSettableSpec(NodeId id, keel::StringRef rawProp, bool ha
         return choicesToCell(*spec);
     }
 
-    Value st = Value::structure(res);
+    Value st = structs::create(res);
     for (keel::usize i = 0; i < schema.propCount; ++i) {
         const auto &sp = schema.props[i];
         if (sp.isReadOnly() || sp.isHidden())
             continue;
-        st.setField(0, sp.name, choicesToCell(sp));
+        structs::setField(st, 0, sp.name, choicesToCell(sp));
     }
     return st;
 }

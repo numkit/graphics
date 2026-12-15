@@ -29,6 +29,7 @@
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include <keel/number.h>
 
@@ -498,9 +499,9 @@ void export_getframe(keel::ArrayRef<Value> args, keel::usize,
     keel::i32 W = 0, H = 0;
     figureExportSize(*fig, 100, W, H);
     keel::Array<keel::u8> rgb = figrender::renderFigureRgb(*fig, W, H);
-    Value s = Value::structure(mr);
-    s.field("cdata") = rgbBufferToValue(rgb.as_ref(), W, H, mr);
-    s.field("colormap") = Value::Empty;
+    Value s = structs::create(mr);
+    structs::fieldMut(s, "cdata") = rgbBufferToValue(rgb.as_ref(), W, H, mr);
+    structs::fieldMut(s, "colormap") = Value::Empty;
     if (!outs.empty()) outs[0] = keel::move(s);
 }
 
@@ -513,10 +514,10 @@ void export_frame2im(keel::ArrayRef<Value> args, keel::usize nargout,
     Value cdata = Value::matrix3d(1, 1, 3, ValueType::UINT8, mr);
     Value cmap = Value::Empty;
     if (f.isStruct() && f.numel() >= 1) {
-        if (f.hasField("cdata"))
-            cdata = f.field("cdata");
-        if (f.hasField("colormap"))
-            cmap = f.field("colormap");
+        if (structs::hasField(f, "cdata"))
+            cdata = structs::field(f, "cdata");
+        if (structs::hasField(f, "colormap"))
+            cmap = structs::field(f, "colormap");
     }
     if (!outs.empty()) outs[0] = keel::move(cdata);
     if (nargout >= 2 && outs.size() >= 2) outs[1] = keel::move(cmap);
@@ -527,9 +528,9 @@ void export_im2frame(keel::ArrayRef<Value> args, keel::usize,
 {
     argcheck::checkNargin(args.size(), 1, 2, "im2frame");
     auto *mr = ctx.engine->allocator();
-    Value s = Value::structure(mr);
-    s.field("cdata") = args[0];
-    s.field("colormap") = (args.size() >= 2) ? args[1] : Value::Empty;
+    Value s = structs::create(mr);
+    structs::fieldMut(s, "cdata") = args[0];
+    structs::fieldMut(s, "colormap") = (args.size() >= 2) ? args[1] : Value::Empty;
     if (!outs.empty()) outs[0] = keel::move(s);
 }
 

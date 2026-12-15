@@ -29,6 +29,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -89,9 +90,9 @@ void applyNameValuePairs(GraphicsScene &scene, NodeId id,
 {
     for (keel::usize i = startIdx; i < args.size();) {
         if (args[i].isStruct()) {
-            const auto fields = args[i].fieldNamesInOrder(mr);
+            const auto fields = numkit::structs::fieldNamesInOrder(args[i], mr);
             for (const auto &fn : fields)
-                scene.setProperty(id, fn, args[i].field(fn), mr);
+                scene.setProperty(id, fn, numkit::structs::field(args[i], fn), mr);
             ++i;
             continue;
         }
@@ -844,7 +845,7 @@ bool trySceneSet(keel::ArrayRef<Value> args, keel::usize nargout,
             throw Error("set: query form requires a scalar handle.", 0, 0, "set", "", "numkit:graphics:NonScalarHandle");
         Value spec = scene.getSettableSpec(targets[0], {}, false, mr);
         if (nargout == 0 && spec.isStruct()) {
-            const auto fields = spec.fieldNamesInOrder(mr);
+            const auto fields = numkit::structs::fieldNamesInOrder(spec, mr);
             keel::String buf(mr);
             for (const auto &fn : fields) {
                 buf.append("    ");

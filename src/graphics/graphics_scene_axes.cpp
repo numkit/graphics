@@ -17,6 +17,7 @@
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 #include "layout_metrics.hpp"
 
 namespace numkit::gfx {
@@ -988,12 +989,12 @@ NodeId GraphicsScene::nextTile(NodeId tlId, keel::i32 tileNum, keel::i32 rowSpan
         ax->tileCol = c0;
         ax->tileRowSpan = keel::max<keel::i32>(1, rowSpan);
         ax->tileColSpan = keel::max<keel::i32>(1, colSpan);
-        Value lo = Value::structure(mr_);
-        lo.setField(0, "Tile", Value::scalar(keel::as<keel::f64>(chosen), mr_));
+        Value lo = structs::create(mr_);
+        structs::setField(lo, 0, "Tile", Value::scalar(keel::as<keel::f64>(chosen), mr_));
         Value sp = Value::matrix(1, 2, ValueType::DOUBLE, mr_);
         sp.doubleDataMut()[0] = keel::as<keel::f64>(ax->tileRowSpan);
         sp.doubleDataMut()[1] = keel::as<keel::f64>(ax->tileColSpan);
-        lo.setField(0, "TileSpan", keel::move(sp));
+        structs::setField(lo, 0, "TileSpan", keel::move(sp));
         ax->props.put(keel::String::from("Layout", mr_), keel::move(lo));
     }
     relayoutTiledLayout(tlId, mr_);

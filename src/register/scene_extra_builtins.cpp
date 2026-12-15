@@ -22,6 +22,7 @@
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -1444,9 +1445,9 @@ void scene_isosurface(keel::ArrayRef<Value> args, keel::usize nargout,
         return;
     }
     if (nargout == 1) {
-        Value s = Value::structure(mr);
-        s.field("faces") = keel::move(fMat);
-        s.field("vertices") = keel::move(vMat);
+        Value s = numkit::structs::create(mr);
+        numkit::structs::fieldMut(s, "faces") = keel::move(fMat);
+        numkit::structs::fieldMut(s, "vertices") = keel::move(vMat);
         outs[0] = keel::move(s);
         return;
     }

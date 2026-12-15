@@ -28,6 +28,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -49,9 +50,9 @@ void applyNV(GraphicsScene &scene, NodeId id,
 {
     for (keel::usize i = startIdx; i < args.size();) {
         if (args[i].isStruct()) {
-            const auto fields = args[i].fieldNamesInOrder(mr);
+            const auto fields = numkit::structs::fieldNamesInOrder(args[i], mr);
             for (const auto &fn : fields)
-                scene.setProperty(id, fn, args[i].field(fn), mr);
+                scene.setProperty(id, fn, numkit::structs::field(args[i], fn), mr);
             ++i;
             continue;
         }
@@ -88,10 +89,10 @@ void applyNVSkippingParent(GraphicsScene &scene, NodeId id,
 {
     for (keel::usize i = startIdx; i < args.size();) {
         if (args[i].isStruct()) {
-            const auto fields = args[i].fieldNamesInOrder(mr);
+            const auto fields = numkit::structs::fieldNamesInOrder(args[i], mr);
             for (const auto &fn : fields) {
                 if (!asciiEqualNoCase(fn, "Parent"))
-                    scene.setProperty(id, fn, args[i].field(fn), mr);
+                    scene.setProperty(id, fn, numkit::structs::field(args[i], fn), mr);
             }
             ++i;
             continue;
