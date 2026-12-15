@@ -6,6 +6,7 @@
 #include <keel/string.h>
 #include <numkit/graphics.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/subscripts.hpp>
 
 namespace ng = numkit::gfx;
 namespace nf = numkit::figrender;
@@ -36,9 +37,9 @@ TEST(GraphicsCppApiTest, PropertySchemaAndHandles)
 
     const Value rgb = ng::parseColorSpec(Value::fromString("red"), false, false, "Color");
     EXPECT_EQ(rgb.numel(), 3u);
-    EXPECT_DOUBLE_EQ(rgb(0), 1.0);
-    EXPECT_DOUBLE_EQ(rgb(1), 0.0);
-    EXPECT_DOUBLE_EQ(rgb(2), 0.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(rgb, 0), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(rgb, 1), 0.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(rgb, 2), 0.0);
 
     const Value defCol = ng::factoryDefaultValue(ng::ClassId::Figure, "Color");
     EXPECT_EQ(defCol.numel(), 3u);
@@ -61,8 +62,8 @@ TEST(GraphicsCppApiTest, SceneLifecycleLimitsCheckpointAndRender)
 
     const Value xlim = scene.getProperty(axId, "XLim", scene.allocator());
     EXPECT_EQ(xlim.numel(), 2u);
-    EXPECT_LE(xlim(0), 0.0);
-    EXPECT_GE(xlim(1), 5.0);
+    EXPECT_LE(numkit::doubleElem(xlim, 0), 0.0);
+    EXPECT_GE(numkit::doubleElem(xlim, 1), 5.0);
 
     const Value handleVal = scene.makeHandleValue(lineId, scene.allocator());
     EXPECT_TRUE(numkit::isSceneGraphicsHandle(handleVal));

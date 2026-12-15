@@ -19,6 +19,7 @@
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/math.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/value_factory.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -445,7 +446,7 @@ void scene_qqplot(keel::ArrayRef<Value> args, keel::usize nargout,
     keel::f64 *xvd = xv.doubleDataMut();
     for (keel::usize i = 0; i < n; ++i)
         xvd[i] *= -keel::kSqrt2;
-    Value yv = Value::fromRow(xs.as_ref(), mr);
+    Value yv = fromRow(xs.as_ref(), mr);
     const keel::f64 q1 = xs[keel::as<keel::usize>(keel::as<keel::f64>(n - 1) * 0.25)];
     const keel::f64 q3 = xs[keel::as<keel::usize>(keel::as<keel::f64>(n - 1) * 0.75)];
     constexpr keel::f64 t1 = -0.67448975019608171, t3 = 0.67448975019608171;

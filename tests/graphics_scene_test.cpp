@@ -8,6 +8,7 @@
 #include <numkit/core/reactive_session.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include "dual_engine_fixture.hpp"
+#include <numkit/value/subscripts.hpp>
 
 using namespace m_test;
 
@@ -1298,7 +1299,7 @@ TEST_P(GraphicsSceneTest, FontSystemParityAndPhysicalInvariants)
         const keel::usize cols = img.dims().cols();
         for (keel::usize r = 0; r < rows; ++r) {
             for (keel::usize c = 0; c < cols; ++c) {
-                const keel::f64 g = img.elemAsDouble(r + c * rows);
+                const keel::f64 g = numkit::elemAsDouble(img, r + c * rows);
                 if (g < 220.0) {
                     const keel::f64 w = (255.0 - g) / 255.0;
                     ++st.inkCount;
@@ -1315,7 +1316,7 @@ TEST_P(GraphicsSceneTest, FontSystemParityAndPhysicalInvariants)
             keel::f64 topSumX = 0.0, topW = 0.0, botSumX = 0.0, botW = 0.0;
             for (keel::usize r = st.minY; r <= st.maxY; ++r) {
                 for (keel::usize c = st.minX; c <= st.maxX; ++c) {
-                    const keel::f64 g = img.elemAsDouble(r + c * rows);
+                    const keel::f64 g = numkit::elemAsDouble(img, r + c * rows);
                     if (g < 220.0) {
                         const keel::f64 w = (255.0 - g) / 255.0;
                         if (r < midY) { topSumX += w * keel::as<keel::f64>(c); topW += w; }
@@ -1332,7 +1333,7 @@ TEST_P(GraphicsSceneTest, FontSystemParityAndPhysicalInvariants)
         const keel::usize n = keel::min(a.dims().rows() * a.dims().cols(), b.dims().rows() * b.dims().cols());
         keel::usize cnt = 0;
         for (keel::usize k = 0; k < n; ++k) {
-            if (keel::abs(a.elemAsDouble(k) - b.elemAsDouble(k)) > 25.0)
+            if (keel::abs(numkit::elemAsDouble(a, k) - numkit::elemAsDouble(b, k)) > 25.0)
                 ++cnt;
         }
         return cnt;

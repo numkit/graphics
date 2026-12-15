@@ -27,6 +27,8 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/subscripts.hpp>
+#include <numkit/value/value_factory.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -195,7 +197,7 @@ Value extractColAsRowVec(const Value &m, keel::usize col, keel::Allocator *mr)
     const keel::usize nr = m.dims().rows();
     auto scratch = keel::get_scratch(mr);
     const auto mv = m.viewDouble(scratch);
-    return Value::fromRow(keel::ArrayRef<keel::f64>(mv.data() + col * nr, nr), mr);
+    return fromRow(keel::ArrayRef<keel::f64>(mv.data() + col * nr, nr), mr);
 }
 
 Value flattenToRowVec(const Value &v, keel::Allocator *mr)
@@ -2062,7 +2064,7 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
                 customLabels.push_back(args[idx].cellAt(i).toString());
         } else if (args[idx].isString()) {
             for (keel::usize i = 0; i < args[idx].numel(); ++i)
-                customLabels.push_back(args[idx].elemAt(i).toString());
+                customLabels.push_back(elemAt(args[idx], i).toString());
         }
         ++idx;
     }
