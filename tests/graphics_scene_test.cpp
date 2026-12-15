@@ -5,6 +5,7 @@
 
 #include <keel/core.h>
 #include <keel/number.h>
+#include <keel/array.h>
 #include <numkit/core/reactive_session.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include "dual_engine_fixture.hpp"

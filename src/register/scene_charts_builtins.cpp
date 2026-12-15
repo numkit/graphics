@@ -33,6 +33,7 @@
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -180,7 +181,7 @@ Value makeRange1N(keel::usize n, keel::Allocator *mr)
 {
     Value out = Value::matrix(1, n, ValueType::DOUBLE, mr);
     for (keel::usize i = 0; i < n; ++i)
-        out.doubleDataMut()[i] = keel::as<keel::f64>(i + 1);
+        out.dataMut<keel::f64>()[i] = keel::as<keel::f64>(i + 1);
     return out;
 }
 
@@ -190,9 +191,9 @@ Value extractRowAsRowVec(const Value &m, keel::usize row, keel::Allocator *mr)
     const keel::usize nc = m.dims().cols();
     Value out = Value::matrix(1, nc, ValueType::DOUBLE, mr);
     auto scratch = keel::get_scratch(mr);
-    const auto mv = m.viewDouble(scratch);
+    const auto mv = numkit::coerce::viewDouble(m, scratch);
     for (keel::usize c = 0; c < nc; ++c)
-        out.doubleDataMut()[c] = mv[row + c * nr];
+        out.dataMut<keel::f64>()[c] = mv[row + c * nr];
     return out;
 }
 
@@ -200,7 +201,7 @@ Value extractColAsRowVec(const Value &m, keel::usize col, keel::Allocator *mr)
 {
     const keel::usize nr = m.dims().rows();
     auto scratch = keel::get_scratch(mr);
-    const auto mv = m.viewDouble(scratch);
+    const auto mv = numkit::coerce::viewDouble(m, scratch);
     return fromRow(keel::ArrayRef<keel::f64>(mv.data() + col * nr, nr), mr);
 }
 
@@ -208,7 +209,7 @@ Value flattenToRowVec(const Value &v, keel::Allocator *mr)
 {
     const keel::usize n = v.numel();
     Value out = Value::forDimsUninit(Dims(1, n), ValueType::DOUBLE, mr);
-    v.copyAsDouble(out.doubleDataMut());
+    numkit::coerce::copyAsDouble(v, out.dataMut<keel::f64>());
     return out;
 }
 
@@ -219,7 +220,7 @@ Value ensure2DDouble(const Value &v, keel::Allocator *mr)
     const keel::usize r = v.dims().rows();
     const keel::usize c = v.dims().cols();
     Value out = Value::forDimsUninit(Dims(r, c), ValueType::DOUBLE, mr);
-    v.copyAsDouble(out.doubleDataMut());
+    numkit::coerce::copyAsDouble(v, out.dataMut<keel::f64>());
     return out;
 }
 
@@ -293,9 +294,9 @@ void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
                 Value yv = Value::forDimsUninit(Dims(1, n), ValueType::DOUBLE, mr);
                 if (n > 0) {
                     keel::ArenaTemp scratch = keel::get_scratch(mr);
-                    const auto cv = a0.viewComplex(scratch);
-                    keel::vmath::real(cv.data(), xv.doubleDataMut(), n);
-                    keel::vmath::imag(cv.data(), yv.doubleDataMut(), n);
+                    const auto cv = numkit::coerce::viewComplex(a0, scratch);
+                    keel::vmath::real(cv.data(), xv.dataMut<keel::f64>(), n);
+                    keel::vmath::imag(cv.data(), yv.dataMut<keel::f64>(), n);
                 }
                 addOneLine(xv, yv);
             } else if (a0.dims().rows() > 1 && a0.dims().cols() > 1) {
@@ -338,14 +339,14 @@ void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
             } else if (xArg.numel() > 1 && yArg.numel() == 1) {
                 // plot(vec, scalar) -> N 1-point lines (matches reference behavior).
                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const keel::ArrayRef<keel::f64> xvv = xArg.viewDouble(scratch);
-                const Value ys = Value::scalar(yArg.viewDouble(scratch)[0], mr);
+                const keel::ArrayRef<keel::f64> xvv = numkit::coerce::viewDouble(xArg, scratch);
+                const Value ys = Value::scalar(numkit::coerce::viewDouble(yArg, scratch)[0], mr);
                 for (keel::usize k = 0; k < xvv.size(); ++k)
                     addOneLine(Value::scalar(xvv[k], mr), ys);
             } else if (yArg.numel() > 1 && xArg.numel() == 1) {
                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const keel::ArrayRef<keel::f64> yvv = yArg.viewDouble(scratch);
-                const Value xs = Value::scalar(xArg.viewDouble(scratch)[0], mr);
+                const keel::ArrayRef<keel::f64> yvv = numkit::coerce::viewDouble(yArg, scratch);
+                const Value xs = Value::scalar(numkit::coerce::viewDouble(xArg, scratch)[0], mr);
                 for (keel::usize k = 0; k < yvv.size(); ++k)
                     addOneLine(xs, Value::scalar(yvv[k], mr));
             } else {
@@ -364,7 +365,7 @@ void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
         const NodeId lid = scene.createChartNode(ClassId::Line, axId, true);
         if (GraphicsNode *ln = scene.findNode(lid)) {
             Value def = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-            def.doubleDataMut()[0] = 0.0; def.doubleDataMut()[1] = 1.0;
+            def.dataMut<keel::f64>()[0] = 0.0; def.dataMut<keel::f64>()[1] = 1.0;
             ln->props.put(keel::String::from("XData", mr), def);
             ln->props.put(keel::String::from("YData", mr), def);
         }
@@ -476,7 +477,7 @@ void scene_plot3(keel::ArrayRef<Value> args, keel::usize nargout,
         applyChartNVToAll(scene, created.as_ref(), args, nvStart, mr);
 
     Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+    vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
     scene.setProperty(axId, "View", vw, mr);
     scene.recomputeAxesAutoLimits(axId, mr);
     outs[0] = (nargout >= 1) ? scene.makeHandleColumn(created.as_ref(), mr) : Value();
@@ -563,7 +564,7 @@ void scatterCore(keel::ArrayRef<Value> args, keel::usize nargout,
         applyChartNV(scene, sid, args, idx, mr);
     if (is3D) {
         Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+        vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
         scene.setProperty(axId, "View", vw, mr);
     }
     scene.recomputeAxesAutoLimits(axId, mr);
@@ -721,7 +722,7 @@ void surfaceCore(keel::ArrayRef<Value> args, keel::usize nargout,
         if (!cd.isEmpty()) sn->props.put(keel::String::from("CData", mr), cd);
         if (isMesh) {
             Value w = Value::matrix(1, 3, ValueType::DOUBLE, mr);
-            w.doubleDataMut()[0] = 1.0; w.doubleDataMut()[1] = 1.0; w.doubleDataMut()[2] = 1.0;
+            w.dataMut<keel::f64>()[0] = 1.0; w.dataMut<keel::f64>()[1] = 1.0; w.dataMut<keel::f64>()[2] = 1.0;
             sn->props.put(keel::String::from("FaceColor", mr), keel::move(w));
             sn->props.put(keel::String::from("EdgeColor", mr), Value::fromString("flat", mr));
         }
@@ -741,7 +742,7 @@ void surfaceCore(keel::ArrayRef<Value> args, keel::usize nargout,
             keel::f64 zmin = keel::Limits<keel::f64>::infinity();
             keel::f64 zmax = -keel::Limits<keel::f64>::infinity();
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> zdv = zd.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> zdv = numkit::coerce::viewDouble(zd, scratch);
             for (keel::usize i = 0; i < zdv.size(); ++i) {
                 const keel::f64 v = zdv[i];
                 if (keel::is_finite(v)) { zmin = keel::min(zmin, v); zmax = keel::max(zmax, v); }
@@ -767,7 +768,7 @@ void surfaceCore(keel::ArrayRef<Value> args, keel::usize nargout,
                 }
                 if (!lv.empty()) {
                     Value ll = Value::matrix(1, lv.size(), ValueType::DOUBLE, mr);
-                    for (keel::usize k = 0; k < lv.size(); ++k) ll.doubleDataMut()[k] = lv[k];
+                    for (keel::usize k = 0; k < lv.size(); ++k) ll.dataMut<keel::f64>()[k] = lv[k];
                     cn->props.put(keel::String::from("LevelList", mr), keel::move(ll));
                     cn->props.put(keel::String::from("LevelStep", mr), Value::scalar(step, mr));
                 }
@@ -777,7 +778,7 @@ void surfaceCore(keel::ArrayRef<Value> args, keel::usize nargout,
 
     if (!isPcolor && clearOnReplace) {
         Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+        vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
         scene.setProperty(axId, "View", vw, mr);
         if (!scene.isHoldOn(axId)) {
             scene.setProperty(axId, "XGrid", Value::fromString("on", mr), mr);
@@ -867,7 +868,7 @@ void patchCore(keel::ArrayRef<Value> args, keel::usize nargout,
         applyChartNV(scene, pid, args, idx, mr);
     if (is3D) {
         Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+        vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
         scene.setProperty(axId, "View", vw, mr);
     }
     scene.recomputeAxesAutoLimits(axId, mr);
@@ -962,7 +963,7 @@ void quiverCore(keel::ArrayRef<Value> args, keel::usize nargout,
         applyChartNV(scene, qid, args, idx, mr);
     if (is3D) {
         Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+        vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
         scene.setProperty(axId, "View", vw, mr);
     }
     scene.recomputeAxesAutoLimits(axId, mr);
@@ -988,10 +989,10 @@ Value computeContourMatrix(const Value &xd, const Value &yd, const Value &zd,
         return Value::matrix(0, 0, ValueType::DOUBLE, mr);
 
     auto scratch = keel::get_scratch(mr);
-    const auto xdv = xd.isEmpty() ? keel::ArrayRef<keel::f64>{} : xd.viewDouble(scratch);
-    const auto ydv = yd.isEmpty() ? keel::ArrayRef<keel::f64>{} : yd.viewDouble(scratch);
-    const auto zdv = zd.viewDouble(scratch);
-    const auto lvv = levels.viewDouble(scratch);
+    const auto xdv = xd.isEmpty() ? keel::ArrayRef<keel::f64>{} : numkit::coerce::viewDouble(xd, scratch);
+    const auto ydv = yd.isEmpty() ? keel::ArrayRef<keel::f64>{} : numkit::coerce::viewDouble(yd, scratch);
+    const auto zdv = numkit::coerce::viewDouble(zd, scratch);
+    const auto lvv = numkit::coerce::viewDouble(levels, scratch);
 
     const bool xIsGrid = (xd.dims().rows() == R && xd.dims().cols() == C);
     const bool yIsGrid = (yd.dims().rows() == R && yd.dims().cols() == C);
@@ -1165,7 +1166,7 @@ Value computeContourMatrix(const Value &xd, const Value &yd, const Value &zd,
         return Value::matrix(0, 0, ValueType::DOUBLE, mr);
     const keel::usize cols = row0.size();
     Value out = Value::matrix(2, cols, ValueType::DOUBLE, mr);
-    keel::f64 *dst = out.doubleDataMut();
+    keel::f64 *dst = out.dataMut<keel::f64>();
     for (keel::usize c = 0; c < cols; ++c) {
         dst[2 * c]     = row0[c];
         dst[2 * c + 1] = row1[c];
@@ -1225,7 +1226,7 @@ void contourCore(keel::ArrayRef<Value> args, keel::usize nargout,
         keel::Array<keel::f64> lv(mr);
         {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> elv = explicitLevels.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> elv = numkit::coerce::viewDouble(explicitLevels, scratch);
             lv.reserve(elv.size());
             for (keel::usize i = 0; i < elv.size(); ++i)
                 lv.push_back(elv[i]);
@@ -1239,7 +1240,7 @@ void contourCore(keel::ArrayRef<Value> args, keel::usize nargout,
         if (uniq.size() != explicitLevels.numel()) {
             Value ul = Value::matrix(1, uniq.size(), ValueType::DOUBLE, mr);
             for (keel::usize i = 0; i < uniq.size(); ++i)
-                ul.doubleDataMut()[i] = uniq[i];
+                ul.dataMut<keel::f64>()[i] = uniq[i];
             explicitLevels = keel::move(ul);
         }
     }
@@ -1251,7 +1252,7 @@ void contourCore(keel::ArrayRef<Value> args, keel::usize nargout,
         keel::f64 zmax = -keel::Limits<keel::f64>::infinity();
         {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> zdv = zd.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> zdv = numkit::coerce::viewDouble(zd, scratch);
             for (keel::usize i = 0; i < zdv.size(); ++i) {
                 const keel::f64 v = zdv[i];
                 if (keel::is_finite(v)) { zmin = keel::min(zmin, v); zmax = keel::max(zmax, v); }
@@ -1266,7 +1267,7 @@ void contourCore(keel::ArrayRef<Value> args, keel::usize nargout,
                 explicitLevels = Value::matrix(1, count, ValueType::DOUBLE, mr);
                 for (keel::usize k = 0; k < count; ++k) {
                     const keel::usize m = filled ? k : (k + 1);
-                    explicitLevels.doubleDataMut()[k] = zmin + dz * keel::as<keel::f64>(m);
+                    explicitLevels.dataMut<keel::f64>()[k] = zmin + dz * keel::as<keel::f64>(m);
                 }
             } else {
                 // Auto nice step: ceil_to_1_2_5(span / 12)
@@ -1293,7 +1294,7 @@ void contourCore(keel::ArrayRef<Value> args, keel::usize nargout,
                 if (!lv.empty()) {
                     explicitLevels = Value::matrix(1, lv.size(), ValueType::DOUBLE, mr);
                     for (keel::usize k = 0; k < lv.size(); ++k)
-                        explicitLevels.doubleDataMut()[k] = lv[k];
+                        explicitLevels.dataMut<keel::f64>()[k] = lv[k];
                 }
             }
         }
@@ -1334,7 +1335,7 @@ void contourCore(keel::ArrayRef<Value> args, keel::usize nargout,
         applyChartNV(scene, cid, args, idx, mr);
     if (is3D) {
         Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+        vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
         scene.setProperty(axId, "View", vw, mr);
     }
     scene.recomputeAxesAutoLimits(axId, mr);
@@ -1405,7 +1406,7 @@ void stemCore(keel::ArrayRef<Value> args, keel::usize nargout,
         applyChartNV(scene, stId, args, idx, mr);
     if (is3D) {
         Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+        vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
         scene.setProperty(axId, "View", vw, mr);
     }
     scene.recomputeAxesAutoLimits(axId, mr);
@@ -1651,14 +1652,14 @@ void imageCore(keel::ArrayRef<Value> args, keel::usize nargout,
             in->props.put(keel::String::from("CData", mr), cd);
             if (xd.isEmpty()) {
                 Value defX = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-                defX.doubleDataMut()[0] = 1.0;
-                defX.doubleDataMut()[1] = keel::as<keel::f64>(keel::max<keel::usize>(1, cd.dims().cols()));
+                defX.dataMut<keel::f64>()[0] = 1.0;
+                defX.dataMut<keel::f64>()[1] = keel::as<keel::f64>(keel::max<keel::usize>(1, cd.dims().cols()));
                 xd = keel::move(defX);
             }
             if (yd.isEmpty()) {
                 Value defY = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-                defY.doubleDataMut()[0] = 1.0;
-                defY.doubleDataMut()[1] = keel::as<keel::f64>(keel::max<keel::usize>(1, cd.dims().rows()));
+                defY.dataMut<keel::f64>()[0] = 1.0;
+                defY.dataMut<keel::f64>()[1] = keel::as<keel::f64>(keel::max<keel::usize>(1, cd.dims().rows()));
                 yd = keel::move(defY);
             }
         }
@@ -1781,13 +1782,13 @@ void scene_annotation(keel::ArrayRef<Value> args, keel::usize nargout,
         else if (idx + 1 < args.size() && args[idx + 1].isNumeric()
                  && args[idx].numel() == 2 && args[idx + 1].numel() == 2) {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> p0 = args[idx].viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> p1 = args[idx + 1].viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> p0 = numkit::coerce::viewDouble(args[idx], scratch);
+            const keel::ArrayRef<keel::f64> p1 = numkit::coerce::viewDouble(args[idx + 1], scratch);
             Value p = Value::matrix(1, 4, ValueType::DOUBLE, mr);
-            p.doubleDataMut()[0] = p0[0];
-            p.doubleDataMut()[1] = p1[0];
-            p.doubleDataMut()[2] = p0[1] - p0[0];
-            p.doubleDataMut()[3] = p1[1] - p1[0];
+            p.dataMut<keel::f64>()[0] = p0[0];
+            p.dataMut<keel::f64>()[1] = p1[0];
+            p.dataMut<keel::f64>()[2] = p0[1] - p0[0];
+            p.dataMut<keel::f64>()[3] = p1[1] - p1[0];
             scene.setProperty(tid, "Position", keel::move(p), mr);
             idx += 2;
         }
@@ -1983,7 +1984,7 @@ void scene_fplot(keel::ArrayRef<Value> args, keel::usize nargout,
     keel::f64 lo = -5.0, hi = 5.0;
     if (idx < args.size() && args[idx].isNumeric() && args[idx].numel() >= 2) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> limv = args[idx].viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> limv = numkit::coerce::viewDouble(args[idx], scratch);
         lo = limv[0];
         hi = limv[1];
         ++idx;
@@ -1994,7 +1995,7 @@ void scene_fplot(keel::ArrayRef<Value> args, keel::usize nargout,
     Value yv = Value::matrix(1, kN, ValueType::DOUBLE, mr);
     for (keel::usize i = 0; i < kN; ++i) {
         const keel::f64 x = lo + (hi - lo) * keel::as<keel::f64>(i) / keel::as<keel::f64>(kN - 1);
-        xv.doubleDataMut()[i] = x;
+        xv.dataMut<keel::f64>()[i] = x;
         const Value argArr[1] = {Value::scalar(x, mr)};
         const Value yRes = zeroArgFn
             ? ctx.engine->callFunctionHandle(fn, keel::ArrayRef<Value>())
@@ -2002,9 +2003,9 @@ void scene_fplot(keel::ArrayRef<Value> args, keel::usize nargout,
         keel::f64 yScalar = keel::kNaN;
         if (yRes.isNumeric() && !yRes.isEmpty()) {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            yScalar = yRes.viewDouble(scratch)[0];
+            yScalar = numkit::coerce::viewDouble(yRes, scratch)[0];
         }
-        yv.doubleDataMut()[i] = yScalar;
+        yv.dataMut<keel::f64>()[i] = yScalar;
     }
 
     const NodeId lid = scene.createChartNode(ClassId::Line, axId, true);
@@ -2047,7 +2048,7 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
     vals.reserve(n);
     keel::f64 total = 0.0;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xvData = xVal.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xvData = numkit::coerce::viewDouble(xVal, scratch);
     for (keel::usize i = 0; i < n; ++i) {
         const keel::f64 v = xvData[i];
         vals.push_back(v > 0.0 && keel::is_finite(v) ? v : 0.0);
@@ -2060,7 +2061,7 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
     keel::Array<keel::String> customLabels(mr);
     while (idx < args.size()) {
         if (args[idx].isNumeric() || args[idx].isLogical()) {
-            const keel::ArrayRef<keel::f64> ev = args[idx].viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> ev = numkit::coerce::viewDouble(args[idx], scratch);
             for (keel::usize i = 0; i < n && i < ev.size(); ++i)
                 explode[i] = ev[i] != 0.0 ? 0.1 : 0.0;
         } else if (args[idx].isCell()) {
@@ -2094,19 +2095,19 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
         const keel::usize nPts = nSteps + 3;
         Value xv = Value::matrix(nPts, 1, ValueType::DOUBLE, mr);
         Value yv = Value::matrix(nPts, 1, ValueType::DOUBLE, mr);
-        xv.doubleDataMut()[0] = offX;
-        yv.doubleDataMut()[0] = offY;
+        xv.dataMut<keel::f64>()[0] = offX;
+        yv.dataMut<keel::f64>()[0] = offY;
         for (keel::usize k = 0; k <= nSteps; ++k) {
             const keel::f64 ang = theta0 + dTheta * keel::as<keel::f64>(k) / keel::as<keel::f64>(nSteps);
-            xv.doubleDataMut()[k + 1] = offX + keel::cos(ang);
-            yv.doubleDataMut()[k + 1] = offY + keel::sin(ang);
+            xv.dataMut<keel::f64>()[k + 1] = offX + keel::cos(ang);
+            yv.dataMut<keel::f64>()[k + 1] = offY + keel::sin(ang);
         }
-        xv.doubleDataMut()[nPts - 1] = offX;
-        yv.doubleDataMut()[nPts - 1] = offY;
+        xv.dataMut<keel::f64>()[nPts - 1] = offX;
+        yv.dataMut<keel::f64>()[nPts - 1] = offY;
 
         Value cd = Value::matrix(nPts, 1, ValueType::DOUBLE, mr);
         for (keel::usize k = 0; k < nPts; ++k)
-            cd.doubleDataMut()[k] = keel::as<keel::f64>(i + 1);
+            cd.dataMut<keel::f64>()[k] = keel::as<keel::f64>(i + 1);
         const NodeId pid = scene.createChartNode(ClassId::Patch, axId, false);
         if (GraphicsNode *pn = scene.findNode(pid)) {
             pn->props.put(keel::String::from("XData", mr), keel::move(xv));
@@ -2128,11 +2129,11 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 
     Value lim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    lim.doubleDataMut()[0] = -1.2; lim.doubleDataMut()[1] = 1.2;
+    lim.dataMut<keel::f64>()[0] = -1.2; lim.dataMut<keel::f64>()[1] = 1.2;
     scene.setProperty(axId, "XLim", lim, mr);
     scene.setProperty(axId, "YLim", lim, mr);
     Value zlim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    zlim.doubleDataMut()[0] = -1.0; zlim.doubleDataMut()[1] = 1.0;
+    zlim.dataMut<keel::f64>()[0] = -1.0; zlim.dataMut<keel::f64>()[1] = 1.0;
     scene.setProperty(axId, "ZLim", zlim, mr);
     scene.setProperty(axId, "Box", Value::fromString("off", mr), mr);
     scene.setProperty(axId, "Visible", Value::fromString("off", mr), mr);
@@ -2182,13 +2183,13 @@ void scene_slice(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 
     auto scratch = keel::get_scratch(mr);
-    const auto xgv = (xGrid && !xGrid->isEmpty()) ? xGrid->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const auto ygv = (yGrid && !yGrid->isEmpty()) ? yGrid->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const auto zgv = (zGrid && !zGrid->isEmpty()) ? zGrid->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const auto vvv = vVol->viewDouble(scratch);
-    const auto sxv = (sxVal && !sxVal->isEmpty()) ? sxVal->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const auto syv = (syVal && !syVal->isEmpty()) ? syVal->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const auto szv = (szVal && !szVal->isEmpty()) ? szVal->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto xgv = (xGrid && !xGrid->isEmpty()) ? numkit::coerce::viewDouble(*xGrid, scratch) : keel::ArrayRef<keel::f64>{};
+    const auto ygv = (yGrid && !yGrid->isEmpty()) ? numkit::coerce::viewDouble(*yGrid, scratch) : keel::ArrayRef<keel::f64>{};
+    const auto zgv = (zGrid && !zGrid->isEmpty()) ? numkit::coerce::viewDouble(*zGrid, scratch) : keel::ArrayRef<keel::f64>{};
+    const auto vvv = numkit::coerce::viewDouble(*vVol, scratch);
+    const auto sxv = (sxVal && !sxVal->isEmpty()) ? numkit::coerce::viewDouble(*sxVal, scratch) : keel::ArrayRef<keel::f64>{};
+    const auto syv = (syVal && !syVal->isEmpty()) ? numkit::coerce::viewDouble(*syVal, scratch) : keel::ArrayRef<keel::f64>{};
+    const auto szv = (szVal && !szVal->isEmpty()) ? numkit::coerce::viewDouble(*szVal, scratch) : keel::ArrayRef<keel::f64>{};
 
     // Extract 1-D coordinate vectors xv(nx), yv(ny), zv(nz) from 3-D meshgrid or 1-D defaults.
     keel::Array<keel::f64> xv(nx, 0.0, mr), yv(ny, 0.0, mr), zv(nz, 0.0, mr);
@@ -2255,10 +2256,10 @@ void scene_slice(keel::ArrayRef<Value> args, keel::usize nargout,
             for (keel::usize k = 0; k < nz; ++k) {
                 for (keel::usize r = 0; r < ny; ++r) {
                     const keel::usize o = r + k * ny;
-                    xd.doubleDataMut()[o] = x0;
-                    yd.doubleDataMut()[o] = yv[r];
-                    zd.doubleDataMut()[o] = zv[k];
-                    cd.doubleDataMut()[o] = ok ? ((1.0 - t) * vAt(r, c0, k) + t * vAt(r, c1, k)) : keel::kNaN;
+                    xd.dataMut<keel::f64>()[o] = x0;
+                    yd.dataMut<keel::f64>()[o] = yv[r];
+                    zd.dataMut<keel::f64>()[o] = zv[k];
+                    cd.dataMut<keel::f64>()[o] = ok ? ((1.0 - t) * vAt(r, c0, k) + t * vAt(r, c1, k)) : keel::kNaN;
                 }
             }
             emitSurface(keel::move(xd), keel::move(yd), keel::move(zd), keel::move(cd));
@@ -2278,10 +2279,10 @@ void scene_slice(keel::ArrayRef<Value> args, keel::usize nargout,
             for (keel::usize k = 0; k < nz; ++k) {
                 for (keel::usize c = 0; c < nx; ++c) {
                     const keel::usize o = c + k * nx;
-                    xd.doubleDataMut()[o] = xv[c];
-                    yd.doubleDataMut()[o] = y0;
-                    zd.doubleDataMut()[o] = zv[k];
-                    cd.doubleDataMut()[o] = ok ? ((1.0 - t) * vAt(r0, c, k) + t * vAt(r1, c, k)) : keel::kNaN;
+                    xd.dataMut<keel::f64>()[o] = xv[c];
+                    yd.dataMut<keel::f64>()[o] = y0;
+                    zd.dataMut<keel::f64>()[o] = zv[k];
+                    cd.dataMut<keel::f64>()[o] = ok ? ((1.0 - t) * vAt(r0, c, k) + t * vAt(r1, c, k)) : keel::kNaN;
                 }
             }
             emitSurface(keel::move(xd), keel::move(yd), keel::move(zd), keel::move(cd));
@@ -2301,10 +2302,10 @@ void scene_slice(keel::ArrayRef<Value> args, keel::usize nargout,
             for (keel::usize c = 0; c < nx; ++c) {
                 for (keel::usize r = 0; r < ny; ++r) {
                     const keel::usize o = r + c * ny;
-                    xd.doubleDataMut()[o] = xv[c];
-                    yd.doubleDataMut()[o] = yv[r];
-                    zd.doubleDataMut()[o] = z0;
-                    cd.doubleDataMut()[o] = ok ? ((1.0 - t) * vAt(r, c, k0) + t * vAt(r, c, k1)) : keel::kNaN;
+                    xd.dataMut<keel::f64>()[o] = xv[c];
+                    yd.dataMut<keel::f64>()[o] = yv[r];
+                    zd.dataMut<keel::f64>()[o] = z0;
+                    cd.dataMut<keel::f64>()[o] = ok ? ((1.0 - t) * vAt(r, c, k0) + t * vAt(r, c, k1)) : keel::kNaN;
                 }
             }
             emitSurface(keel::move(xd), keel::move(yd), keel::move(zd), keel::move(cd));
@@ -2312,7 +2313,7 @@ void scene_slice(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 
     Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+    vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
     scene.setProperty(axId, "View", vw, mr);
     if (!scene.isHoldOn(axId)) {
         scene.setProperty(axId, "XGrid", Value::fromString("on", mr), mr);
@@ -2368,7 +2369,7 @@ void scene_camlight(keel::ArrayRef<Value> args, keel::usize nargout,
             style = st.clone(mr);
     }
     Value pos = Value::matrix(1, 3, ValueType::DOUBLE, mr);
-    pos.doubleDataMut()[0] = px; pos.doubleDataMut()[1] = py; pos.doubleDataMut()[2] = pz;
+    pos.dataMut<keel::f64>()[0] = px; pos.dataMut<keel::f64>()[1] = py; pos.dataMut<keel::f64>()[2] = pz;
     scene.setProperty(lid, "Position", keel::move(pos), mr);
     scene.setProperty(lid, "Style", Value::fromString(style, mr), mr);
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(lid, mr) : Value();
@@ -2438,7 +2439,7 @@ void scene_histogram2(keel::ArrayRef<Value> args, keel::usize nargout,
             nbx = nby = keel::max<keel::usize>(1, keel::as<keel::usize>(args[idx++].toScalar()));
         } else if (args[idx].numel() == 2) {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> nbv = args[idx].viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> nbv = numkit::coerce::viewDouble(args[idx], scratch);
             nbx = keel::max<keel::usize>(1, keel::as<keel::usize>(nbv[0]));
             nby = keel::max<keel::usize>(1, keel::as<keel::usize>(nbv[1]));
             ++idx;
@@ -2450,8 +2451,8 @@ void scene_histogram2(keel::ArrayRef<Value> args, keel::usize nargout,
         applyChartNV(scene, hid, args, idx, mr);
 
     const keel::usize n = keel::min(xVec.numel(), yVec.numel());
-    const keel::f64 *xvp = n > 0 ? xVec.doubleData() : nullptr;
-    const keel::f64 *yvp = n > 0 ? yVec.doubleData() : nullptr;
+    const keel::f64 *xvp = n > 0 ? xVec.data<keel::f64>() : nullptr;
+    const keel::f64 *yvp = n > 0 ? yVec.data<keel::f64>() : nullptr;
     keel::f64 xlo = keel::Limits<keel::f64>::infinity(), xhi = -keel::Limits<keel::f64>::infinity();
     keel::f64 ylo = keel::Limits<keel::f64>::infinity(), yhi = -keel::Limits<keel::f64>::infinity();
     for (keel::usize i = 0; i < n; ++i) {
@@ -2470,7 +2471,7 @@ void scene_histogram2(keel::ArrayRef<Value> args, keel::usize nargout,
         Value e = Value::matrix(1, nb + 1, ValueType::DOUBLE, mr);
         const keel::f64 dx = (hi - lo) / keel::as<keel::f64>(nb);
         for (keel::usize k = 0; k <= nb; ++k)
-            e.doubleDataMut()[k] = (k == nb) ? hi : (lo + dx * keel::as<keel::f64>(k));
+            e.dataMut<keel::f64>()[k] = (k == nb) ? hi : (lo + dx * keel::as<keel::f64>(k));
         return e;
     };
 
@@ -2489,10 +2490,10 @@ void scene_histogram2(keel::ArrayRef<Value> args, keel::usize nargout,
 
     // Bin counts (nbx x nby) — reference-engine Histogram2.Values is length(XBinEdges)-1 by length(YBinEdges)-1
     Value counts = Value::matrix(nbx, nby, ValueType::DOUBLE, mr);
-    for (keel::usize k = 0; k < nbx * nby; ++k) counts.doubleDataMut()[k] = 0.0;
+    for (keel::usize k = 0; k < nbx * nby; ++k) counts.dataMut<keel::f64>()[k] = 0.0;
     keel::f64 totalCount = 0.0;
-    const keel::f64 *xep = xEdges.doubleData();
-    const keel::f64 *yep = yEdges.doubleData();
+    const keel::f64 *xep = xEdges.data<keel::f64>();
+    const keel::f64 *yep = yEdges.data<keel::f64>();
     auto findBin = [](const keel::f64 *ep, keel::usize nb, keel::f64 v) -> keel::i64 {
         if (v < ep[0] || v > ep[nb])
             return -1;
@@ -2509,7 +2510,7 @@ void scene_histogram2(keel::ArrayRef<Value> args, keel::usize nargout,
         const keel::i64 bx = findBin(xep, nbx, xv);
         const keel::i64 by = findBin(yep, nby, yv);
         if (bx >= 0 && by >= 0) {
-            counts.doubleDataMut()[keel::as<keel::usize>(bx) + keel::as<keel::usize>(by) * nbx] += 1.0;
+            counts.dataMut<keel::f64>()[keel::as<keel::usize>(bx) + keel::as<keel::usize>(by) * nbx] += 1.0;
             totalCount += 1.0;
         }
     }
@@ -2522,38 +2523,38 @@ void scene_histogram2(keel::ArrayRef<Value> args, keel::usize nargout,
         for (keel::usize bx = 0; bx < nbx; ++bx) {
             const keel::f64 dx = xep[bx + 1] - xep[bx];
             const keel::usize idx2 = bx + by * nbx;
-            const keel::f64 c = counts.doubleData()[idx2];
+            const keel::f64 c = counts.data<keel::f64>()[idx2];
             if (asciiEqualNoCase(norm, "pdf")) {
                 const keel::f64 area = dx * dy;
-                vals.doubleDataMut()[idx2] = (totalCount > 0.0 && area > 0.0) ? c / (totalCount * area) : 0.0;
+                vals.dataMut<keel::f64>()[idx2] = (totalCount > 0.0 && area > 0.0) ? c / (totalCount * area) : 0.0;
             } else if (asciiEqualNoCase(norm, "probability")) {
-                vals.doubleDataMut()[idx2] = (totalCount > 0.0) ? c / totalCount : 0.0;
+                vals.dataMut<keel::f64>()[idx2] = (totalCount > 0.0) ? c / totalCount : 0.0;
             } else if (asciiEqualNoCase(norm, "countdensity")) {
                 const keel::f64 area = dx * dy;
-                vals.doubleDataMut()[idx2] = (area > 0.0) ? c / area : 0.0;
+                vals.dataMut<keel::f64>()[idx2] = (area > 0.0) ? c / area : 0.0;
             } else {
-                vals.doubleDataMut()[idx2] = c;
+                vals.dataMut<keel::f64>()[idx2] = c;
             }
         }
     }
 
     Value dataMat = Value::matrix(n, 2, ValueType::DOUBLE, mr);
     for (keel::usize i = 0; i < n; ++i) {
-        dataMat.doubleDataMut()[i] = xvp[i];
-        dataMat.doubleDataMut()[i + n] = yvp[i];
+        dataMat.dataMut<keel::f64>()[i] = xvp[i];
+        dataMat.dataMut<keel::f64>()[i + n] = yvp[i];
     }
     Value numBinsV = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    numBinsV.doubleDataMut()[0] = keel::as<keel::f64>(nbx);
-    numBinsV.doubleDataMut()[1] = keel::as<keel::f64>(nby);
+    numBinsV.dataMut<keel::f64>()[0] = keel::as<keel::f64>(nbx);
+    numBinsV.dataMut<keel::f64>()[1] = keel::as<keel::f64>(nby);
     Value binW = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    binW.doubleDataMut()[0] = xep[1] - xep[0];
-    binW.doubleDataMut()[1] = yep[1] - yep[0];
+    binW.dataMut<keel::f64>()[0] = xep[1] - xep[0];
+    binW.dataMut<keel::f64>()[1] = yep[1] - yep[0];
     Value xLim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    xLim.doubleDataMut()[0] = xep[0];
-    xLim.doubleDataMut()[1] = xep[nbx];
+    xLim.dataMut<keel::f64>()[0] = xep[0];
+    xLim.dataMut<keel::f64>()[1] = xep[nbx];
     Value yLim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    yLim.doubleDataMut()[0] = yep[0];
-    yLim.doubleDataMut()[1] = yep[nby];
+    yLim.dataMut<keel::f64>()[0] = yep[0];
+    yLim.dataMut<keel::f64>()[1] = yep[nby];
 
     if (GraphicsNode *hn = scene.findNode(hid)) {
         hn->props.put(keel::String::from("Data", mr), keel::move(dataMat));
@@ -2570,12 +2571,12 @@ void scene_histogram2(keel::ArrayRef<Value> args, keel::usize nargout,
     const keel::String ds = scene.getProperty(hid, "DisplayStyle", mr).toString();
     if (asciiEqualNoCase(ds, "tile")) {
         Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        vw.doubleDataMut()[0] = 0.0; vw.doubleDataMut()[1] = 90.0;
+        vw.dataMut<keel::f64>()[0] = 0.0; vw.dataMut<keel::f64>()[1] = 90.0;
         scene.setProperty(axId, "View", vw, mr);
         scene.setProperty(axId, "Box", Value::fromString("on", mr), mr);
     } else {
         Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+        vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
         scene.setProperty(axId, "View", vw, mr);
         if (!scene.isHoldOn(axId)) {
             scene.setProperty(axId, "XGrid", Value::fromString("on", mr), mr);
@@ -2655,14 +2656,14 @@ void scene_heatmap(keel::ArrayRef<Value> args, keel::usize nargout,
             hm->props.put(keel::String::from("ColorDisplayData", mr), cData);
             keel::f64 clo = keel::Limits<keel::f64>::infinity(), chi = -keel::Limits<keel::f64>::infinity();
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> cdv = cData.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> cdv = numkit::coerce::viewDouble(cData, scratch);
             for (keel::usize i = 0; i < cdv.size(); ++i) {
                 const keel::f64 v = cdv[i];
                 if (keel::is_finite(v)) { clo = keel::min(clo, v); chi = keel::max(chi, v); }
             }
             if (keel::is_finite(clo) && keel::is_finite(chi) && chi > clo) {
                 Value cl = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-                cl.doubleDataMut()[0] = clo; cl.doubleDataMut()[1] = chi;
+                cl.dataMut<keel::f64>()[0] = clo; cl.dataMut<keel::f64>()[1] = chi;
                 hm->props.put(keel::String::from("ColorLimits", mr), keel::move(cl));
             }
         }
@@ -2738,11 +2739,11 @@ void scene_imshow(keel::ArrayRef<Value> args, keel::usize nargout,
         if (!imgArg.isEmpty()) {
             in->props.put(keel::String::from("CData", mr), imgArg);
             Value defX = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-            defX.doubleDataMut()[0] = 1.0;
-            defX.doubleDataMut()[1] = keel::as<keel::f64>(keel::max<keel::usize>(1, imgArg.dims().cols()));
+            defX.dataMut<keel::f64>()[0] = 1.0;
+            defX.dataMut<keel::f64>()[1] = keel::as<keel::f64>(keel::max<keel::usize>(1, imgArg.dims().cols()));
             Value defY = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-            defY.doubleDataMut()[0] = 1.0;
-            defY.doubleDataMut()[1] = keel::as<keel::f64>(keel::max<keel::usize>(1, imgArg.dims().rows()));
+            defY.dataMut<keel::f64>()[0] = 1.0;
+            defY.dataMut<keel::f64>()[1] = keel::as<keel::f64>(keel::max<keel::usize>(1, imgArg.dims().rows()));
             in->props.put(keel::String::from("XData", mr), keel::move(defX));
             in->props.put(keel::String::from("YData", mr), keel::move(defY));
         }
@@ -2755,7 +2756,7 @@ void scene_imshow(keel::ArrayRef<Value> args, keel::usize nargout,
     scene.setProperty(axId, "YDir", Value::fromString("reverse", mr), mr);
     scene.setProperty(axId, "Visible", Value::fromString("off", mr), mr);
     Value dar = Value::matrix(1, 3, ValueType::DOUBLE, mr);
-    dar.doubleDataMut()[0] = 1.0; dar.doubleDataMut()[1] = 1.0; dar.doubleDataMut()[2] = 1.0;
+    dar.dataMut<keel::f64>()[0] = 1.0; dar.dataMut<keel::f64>()[1] = 1.0; dar.dataMut<keel::f64>()[2] = 1.0;
     scene.setProperty(axId, "DataAspectRatio", keel::move(dar), mr);
     if (parentAx == kInvalidNodeId && !imgArg.isEmpty()) {
         const NodeId figId = scene.containingFigure(axId);
@@ -2786,18 +2787,18 @@ void scene_imshow(keel::ArrayRef<Value> args, keel::usize nargout,
             const Value curFp = scene.getProperty(figId, "Position", mr);
             keel::ArenaTemp scratch = keel::get_scratch(mr);
             const keel::ArrayRef<keel::f64> fpv = (!curFp.isEmpty() && curFp.isNumeric())
-                ? curFp.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+                ? numkit::coerce::viewDouble(curFp, scratch) : keel::ArrayRef<keel::f64>{};
             Value newFp = Value::matrix(1, 4, ValueType::DOUBLE, mr);
-            newFp.doubleDataMut()[0] = (fpv.size() >= 1) ? fpv[0] : 50.0;
-            newFp.doubleDataMut()[1] = (fpv.size() >= 2) ? fpv[1] : 50.0;
-            newFp.doubleDataMut()[2] = figW;
-            newFp.doubleDataMut()[3] = figH;
+            newFp.dataMut<keel::f64>()[0] = (fpv.size() >= 1) ? fpv[0] : 50.0;
+            newFp.dataMut<keel::f64>()[1] = (fpv.size() >= 2) ? fpv[1] : 50.0;
+            newFp.dataMut<keel::f64>()[2] = figW;
+            newFp.dataMut<keel::f64>()[3] = figH;
             scene.setProperty(figId, "Position", keel::move(newFp), mr);
             Value axPos = Value::matrix(1, 4, ValueType::DOUBLE, mr);
-            axPos.doubleDataMut()[0] = (figW - dispW) / (2.0 * figW);
-            axPos.doubleDataMut()[1] = (figH - dispH + 32.0) / (2.0 * figH);
-            axPos.doubleDataMut()[2] = dispW / figW;
-            axPos.doubleDataMut()[3] = dispH / figH;
+            axPos.dataMut<keel::f64>()[0] = (figW - dispW) / (2.0 * figW);
+            axPos.dataMut<keel::f64>()[1] = (figH - dispH + 32.0) / (2.0 * figH);
+            axPos.dataMut<keel::f64>()[2] = dispW / figW;
+            axPos.dataMut<keel::f64>()[3] = dispH / figH;
             scene.setProperty(axId, "Position", keel::move(axPos), mr);
         }
     }
@@ -2810,7 +2811,7 @@ void scene_imshow(keel::ArrayRef<Value> args, keel::usize nargout,
         keel::f64 lo = keel::Limits<keel::f64>::infinity();
         keel::f64 hi = -keel::Limits<keel::f64>::infinity();
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> imgv = imgArg.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> imgv = numkit::coerce::viewDouble(imgArg, scratch);
         for (keel::usize k = 0; k < imgv.size(); ++k) {
             const keel::f64 v = imgv[k];
             if (keel::is_finite(v)) { lo = keel::min(lo, v); hi = keel::max(hi, v); }
@@ -2818,14 +2819,14 @@ void scene_imshow(keel::ArrayRef<Value> args, keel::usize nargout,
         if (keel::is_finite(lo) && keel::is_finite(hi)) {
             if (hi <= lo) { lo -= 0.5; hi += 0.5; }
             Value cl = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-            cl.doubleDataMut()[0] = lo; cl.doubleDataMut()[1] = hi;
+            cl.dataMut<keel::f64>()[0] = lo; cl.dataMut<keel::f64>()[1] = hi;
             scene.setProperty(axId, "CLim", keel::move(cl), mr);
         }
     } else if (cmapArg.isEmpty() && !imgArg.isEmpty() && imgArg.dims().ndim() <= 2) {
         Value cl = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        if (imgArg.type() == ValueType::UINT8) { cl.doubleDataMut()[0] = 0.0; cl.doubleDataMut()[1] = 255.0; }
-        else if (imgArg.type() == ValueType::UINT16) { cl.doubleDataMut()[0] = 0.0; cl.doubleDataMut()[1] = 65535.0; }
-        else { cl.doubleDataMut()[0] = 0.0; cl.doubleDataMut()[1] = 1.0; }
+        if (imgArg.type() == ValueType::UINT8) { cl.dataMut<keel::f64>()[0] = 0.0; cl.dataMut<keel::f64>()[1] = 255.0; }
+        else if (imgArg.type() == ValueType::UINT16) { cl.dataMut<keel::f64>()[0] = 0.0; cl.dataMut<keel::f64>()[1] = 65535.0; }
+        else { cl.dataMut<keel::f64>()[0] = 0.0; cl.dataMut<keel::f64>()[1] = 1.0; }
         scene.setProperty(axId, "CLim", keel::move(cl), mr);
     }
     scene.recomputeAxesAutoLimits(axId, mr);
@@ -2854,13 +2855,13 @@ void scene_hist(keel::ArrayRef<Value> args, keel::usize nargout,
     keel::f64 bw = 1.0;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> dv = data.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> dv = numkit::coerce::viewDouble(data, scratch);
     if (idx < args.size() && args[idx].isNumeric() && args[idx].numel() > 1) {
         const keel::usize bins = args[idx].numel();
         centers = Value::matrix(1, bins, ValueType::DOUBLE, mr);
         counts = Value::matrix(1, bins, ValueType::DOUBLE, mr);
-        args[idx].copyAsDouble(centers.doubleDataMut());
-        const keel::f64 *cd = centers.doubleData();
+        numkit::coerce::copyAsDouble(args[idx], centers.dataMut<keel::f64>());
+        const keel::f64 *cd = centers.data<keel::f64>();
         bw = (bins >= 2) ? keel::abs(cd[1] - cd[0]) : 1.0;
         if (!(bw > 0.0) || !keel::is_finite(bw)) bw = 1.0;
         for (keel::usize i = 0; i < dv.size(); ++i) {
@@ -2869,7 +2870,7 @@ void scene_hist(keel::ArrayRef<Value> args, keel::usize nargout,
             keel::usize b = 0;
             while (b + 1 < bins && v > 0.5 * (cd[b] + cd[b + 1]))
                 ++b;
-            counts.doubleDataMut()[b] += 1.0;
+            counts.dataMut<keel::f64>()[b] += 1.0;
         }
     } else {
         const keel::i32 bins = (idx < args.size() && args[idx].isNumeric() && !args[idx].isEmpty())
@@ -2887,14 +2888,14 @@ void scene_hist(keel::ArrayRef<Value> args, keel::usize nargout,
         centers = Value::matrix(1, keel::as<keel::usize>(bins), ValueType::DOUBLE, mr);
         counts = Value::matrix(1, keel::as<keel::usize>(bins), ValueType::DOUBLE, mr);
         for (keel::i32 b = 0; b < bins; ++b)
-            centers.doubleDataMut()[keel::as<keel::usize>(b)] = mn + bw * (keel::as<keel::f64>(b) + 0.5);
+            centers.dataMut<keel::f64>()[keel::as<keel::usize>(b)] = mn + bw * (keel::as<keel::f64>(b) + 0.5);
         for (keel::usize i = 0; i < dv.size(); ++i) {
             const keel::f64 v = dv[i];
             if (!keel::is_finite(v)) continue;
             keel::i32 b = keel::as<keel::i32>(keel::floor((v - mn) / bw));
             if (b >= bins) b = bins - 1;
             if (b < 0) b = 0;
-            counts.doubleDataMut()[keel::as<keel::usize>(b)] += 1.0;
+            counts.dataMut<keel::f64>()[keel::as<keel::usize>(b)] += 1.0;
         }
     }
 
@@ -2913,10 +2914,10 @@ void scene_hist(keel::ArrayRef<Value> args, keel::usize nargout,
         const keel::usize nVerts = 5 * M + 1;
         Value verts = Value::matrix(nVerts, 2, ValueType::DOUBLE, mr);
         Value faces = Value::matrix(M, 4, ValueType::DOUBLE, mr);
-        keel::f64 *vd = verts.doubleDataMut();
-        keel::f64 *fd = faces.doubleDataMut();
-        const keel::f64 *cd = centers.doubleData();
-        const keel::f64 *yd = counts.doubleData();
+        keel::f64 *vd = verts.dataMut<keel::f64>();
+        keel::f64 *fd = faces.dataMut<keel::f64>();
+        const keel::f64 *cd = centers.data<keel::f64>();
+        const keel::f64 *yd = counts.data<keel::f64>();
         const keel::f64 halfW = 0.5 * bw;
         for (keel::usize k = 0; k < M; ++k) {
             const keel::f64 xL = cd[k] - halfW;
@@ -2977,9 +2978,9 @@ void scene_waterfall(keel::ArrayRef<Value> args, keel::usize nargout,
         const bool xGrid = (xd.dims().rows() == R && xd.dims().cols() == C);
         const bool yGrid = (yd.dims().rows() == R && yd.dims().cols() == C);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> xdv = xd.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> ydv = yd.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> zdv = zd.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xdv = numkit::coerce::viewDouble(xd, scratch);
+        const keel::ArrayRef<keel::f64> ydv = numkit::coerce::viewDouble(yd, scratch);
+        const keel::ArrayRef<keel::f64> zdv = numkit::coerce::viewDouble(zd, scratch);
         keel::f64 zBase = keel::Limits<keel::f64>::infinity();
         for (keel::usize i = 0; i < zdv.size(); ++i) {
             const keel::f64 v = zdv[i];
@@ -2992,8 +2993,8 @@ void scene_waterfall(keel::ArrayRef<Value> args, keel::usize nargout,
         const keel::usize totalV = R * ptsPerRow;
         Value verts = Value::matrix(totalV, 3, ValueType::DOUBLE, mr);
         Value faces = Value::matrix(R, ptsPerRow, ValueType::DOUBLE, mr);
-        keel::f64 *vd = verts.doubleDataMut();
-        keel::f64 *fd = faces.doubleDataMut();
+        keel::f64 *vd = verts.dataMut<keel::f64>();
+        keel::f64 *fd = faces.dataMut<keel::f64>();
         for (keel::usize r = 0; r < R; ++r) {
             auto xOf = [&](keel::usize c) { return xGrid ? xdv[r + c * R] : (c < xdv.size() ? xdv[c] : keel::as<keel::f64>(c + 1)); };
             auto yOf = [&](keel::usize c) { return yGrid ? ydv[r + c * R] : (r < ydv.size() ? ydv[r] : keel::as<keel::f64>(r + 1)); };
@@ -3021,7 +3022,7 @@ void scene_waterfall(keel::ArrayRef<Value> args, keel::usize nargout,
     if (idx < args.size())
         applyChartNV(scene, pid, args, idx, mr);
     Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+    vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
     scene.setProperty(axId, "View", vw, mr);
     scene.recomputeAxesAutoLimits(axId, mr);
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(pid, mr) : Value();
@@ -3065,8 +3066,8 @@ void scene_ribbon(keel::ArrayRef<Value> args, keel::usize nargout,
         const keel::usize C = zv.dims().cols();
         const keel::f64 halfW = 0.5 * width;
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> xvv = xv.isEmpty() ? keel::ArrayRef<keel::f64>{} : xv.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> zvv = zv.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xvv = xv.isEmpty() ? keel::ArrayRef<keel::f64>{} : numkit::coerce::viewDouble(xv, scratch);
+        const keel::ArrayRef<keel::f64> zvv = numkit::coerce::viewDouble(zv, scratch);
         for (keel::usize c = 0; c < C; ++c) {
             const NodeId sid = scene.createChartNode(ClassId::Surface, axId, false);
             Value rx = Value::matrix(R, 2, ValueType::DOUBLE, mr);
@@ -3077,14 +3078,14 @@ void scene_ribbon(keel::ArrayRef<Value> args, keel::usize nargout,
             for (keel::usize r = 0; r < R; ++r) {
                 const keel::f64 yVal = (r < xvv.size()) ? xvv[r] : keel::as<keel::f64>(r + 1);
                 const keel::f64 zVal = zvv[r + c * R];
-                rx.doubleDataMut()[r]     = cx - halfW;
-                rx.doubleDataMut()[r + R] = cx + halfW;
-                ry.doubleDataMut()[r]     = yVal;
-                ry.doubleDataMut()[r + R] = yVal;
-                rz.doubleDataMut()[r]     = zVal;
-                rz.doubleDataMut()[r + R] = zVal;
-                rc.doubleDataMut()[r]     = cx;
-                rc.doubleDataMut()[r + R] = cx;
+                rx.dataMut<keel::f64>()[r]     = cx - halfW;
+                rx.dataMut<keel::f64>()[r + R] = cx + halfW;
+                ry.dataMut<keel::f64>()[r]     = yVal;
+                ry.dataMut<keel::f64>()[r + R] = yVal;
+                rz.dataMut<keel::f64>()[r]     = zVal;
+                rz.dataMut<keel::f64>()[r + R] = zVal;
+                rc.dataMut<keel::f64>()[r]     = cx;
+                rc.dataMut<keel::f64>()[r + R] = cx;
             }
             if (GraphicsNode *sn = scene.findNode(sid)) {
                 sn->props.put(keel::String::from("XData", mr), keel::move(rx));
@@ -3098,7 +3099,7 @@ void scene_ribbon(keel::ArrayRef<Value> args, keel::usize nargout,
     if (idx < args.size() && !created.empty())
         applyChartNVToAll(scene, created.as_ref(), args, idx, mr);
     Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+    vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
     scene.setProperty(axId, "View", vw, mr);
     scene.recomputeAxesAutoLimits(axId, mr);
     outs[0] = (nargout >= 1) ? scene.makeHandleColumn(created.as_ref(), mr) : Value();
@@ -3136,12 +3137,12 @@ void cometCore(keel::ArrayRef<Value> args, keel::usize,
         const keel::usize n = keel::min(xv.numel(), yv.numel());
         if (GraphicsNode *hn = scene.findNode(headId); hn && n > 0) {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> xvv = xv.viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> yvv = yv.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> xvv = numkit::coerce::viewDouble(xv, scratch);
+            const keel::ArrayRef<keel::f64> yvv = numkit::coerce::viewDouble(yv, scratch);
             hn->props.put(keel::String::from("XData", mr), Value::scalar(xvv[n - 1], mr));
             hn->props.put(keel::String::from("YData", mr), Value::scalar(yvv[n - 1], mr));
             if (is3D && !zv.isEmpty()) {
-                const keel::ArrayRef<keel::f64> zvv = zv.viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> zvv = numkit::coerce::viewDouble(zv, scratch);
                 hn->props.put(keel::String::from("ZData", mr), Value::scalar(zvv[keel::min(n, zvv.size()) - 1], mr));
             }
             hn->props.put(keel::String::from("Marker", mr), Value::fromString("o", mr));
@@ -3152,7 +3153,7 @@ void cometCore(keel::ArrayRef<Value> args, keel::usize,
     }
     if (is3D) {
         Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+        vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
         scene.setProperty(axId, "View", vw, mr);
     }
     scene.recomputeAxesAutoLimits(axId, mr);
@@ -3219,7 +3220,7 @@ void fplot3Core(keel::ArrayRef<Value> args, keel::usize nargout,
     keel::f64 hi = isEz ? (2.0 * keel::kPi) : 5.0;
     if (idx < args.size() && args[idx].isNumeric() && args[idx].numel() >= 2) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> limv = args[idx].viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> limv = numkit::coerce::viewDouble(args[idx], scratch);
         lo = limv[0];
         hi = limv[1];
         ++idx;
@@ -3243,14 +3244,14 @@ void fplot3Core(keel::ArrayRef<Value> args, keel::usize nargout,
         const Value ry = ctx.engine->callFunctionHandle(fy, keel::ArrayRef<Value>(tArr, 1));
         const Value rz = ctx.engine->callFunctionHandle(fz, keel::ArrayRef<Value>(tArr, 1));
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        xv.doubleDataMut()[i] = rx.isNumeric() && !rx.isEmpty() ? rx.viewDouble(scratch)[0] : keel::kNaN;
-        yv.doubleDataMut()[i] = ry.isNumeric() && !ry.isEmpty() ? ry.viewDouble(scratch)[0] : keel::kNaN;
-        zv.doubleDataMut()[i] = rz.isNumeric() && !rz.isEmpty() ? rz.viewDouble(scratch)[0] : keel::kNaN;
+        xv.dataMut<keel::f64>()[i] = rx.isNumeric() && !rx.isEmpty() ? numkit::coerce::viewDouble(rx, scratch)[0] : keel::kNaN;
+        yv.dataMut<keel::f64>()[i] = ry.isNumeric() && !ry.isEmpty() ? numkit::coerce::viewDouble(ry, scratch)[0] : keel::kNaN;
+        zv.dataMut<keel::f64>()[i] = rz.isNumeric() && !rz.isEmpty() ? numkit::coerce::viewDouble(rz, scratch)[0] : keel::kNaN;
     }
 
-    const keel::f64 xLast = xv.doubleData()[kN - 1];
-    const keel::f64 yLast = yv.doubleData()[kN - 1];
-    const keel::f64 zLast = zv.doubleData()[kN - 1];
+    const keel::f64 xLast = xv.data<keel::f64>()[kN - 1];
+    const keel::f64 yLast = yv.data<keel::f64>()[kN - 1];
+    const keel::f64 zLast = zv.data<keel::f64>()[kN - 1];
 
     const ClassId lineCid = isEz ? ClassId::Line : ClassId::ParameterizedFunctionLine;
     const NodeId lid = scene.createChartNode(lineCid, axId, true);
@@ -3281,7 +3282,7 @@ void fplot3Core(keel::ArrayRef<Value> args, keel::usize nargout,
             applyChartNV(scene, lid, args, idx, mr);
     }
     Value vw = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    vw.doubleDataMut()[0] = -37.5; vw.doubleDataMut()[1] = 30.0;
+    vw.dataMut<keel::f64>()[0] = -37.5; vw.dataMut<keel::f64>()[1] = 30.0;
     scene.setProperty(axId, "View", vw, mr);
     scene.recomputeAxesAutoLimits(axId, mr);
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(lid, mr) : Value();
@@ -3311,8 +3312,8 @@ void scene_gscatter(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xvData = X.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> yvData = Y.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xvData = numkit::coerce::viewDouble(X, scratch);
+    const keel::ArrayRef<keel::f64> yvData = numkit::coerce::viewDouble(Y, scratch);
 
     struct GroupKey {
         keel::String label;
@@ -3324,7 +3325,7 @@ void scene_gscatter(keel::ArrayRef<Value> args, keel::usize nargout,
     if (args.size() >= 3 && !args[2].isEmpty()) {
         const Value &G = args[2];
         const bool gNum = G.isNumeric() || G.isLogical();
-        const keel::ArrayRef<keel::f64> gvData = gNum ? G.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+        const keel::ArrayRef<keel::f64> gvData = gNum ? numkit::coerce::viewDouble(G, scratch) : keel::ArrayRef<keel::f64>{};
         for (keel::usize i = 0; i < N; ++i) {
             const keel::usize giPos = (i < G.numel()) ? i : (G.numel() - 1);
             keel::String key(mr);
@@ -3371,8 +3372,8 @@ void scene_gscatter(keel::ArrayRef<Value> args, keel::usize nargout,
         Value xv = Value::matrix(1, gx.size(), ValueType::DOUBLE, mr);
         Value yv = Value::matrix(1, gy.size(), ValueType::DOUBLE, mr);
         for (keel::usize k = 0; k < gx.size(); ++k) {
-            xv.doubleDataMut()[k] = gx[k];
-            yv.doubleDataMut()[k] = gy[k];
+            xv.dataMut<keel::f64>()[k] = gx[k];
+            yv.dataMut<keel::f64>()[k] = gy[k];
         }
         if (GraphicsNode *ln = scene.findNode(lid)) {
             ln->props.put(keel::String::from("XData", mr), keel::move(xv));
@@ -3403,7 +3404,7 @@ void scene_boxplot(keel::ArrayRef<Value> args, keel::usize nargout,
     }
     const Value &X = args[idx++];
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xvData = X.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xvData = numkit::coerce::viewDouble(X, scratch);
     keel::Array<keel::String> labels(mr);
     keel::Array<keel::Array<keel::f64>> groups(mr);
 
@@ -3411,7 +3412,7 @@ void scene_boxplot(keel::ArrayRef<Value> args, keel::usize nargout,
         && args[idx].numel() == X.numel() && X.numel() > 1) {
         const Value &G = args[idx++];
         const keel::ArrayRef<keel::f64> gvData = (!G.isCell() && !G.isString())
-            ? G.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+            ? numkit::coerce::viewDouble(G, scratch) : keel::ArrayRef<keel::f64>{};
         for (keel::usize i = 0; i < X.numel(); ++i) {
             keel::String key(mr);
             if (G.isCell()) key = numkit::cells::at(G, i).toString();
@@ -3470,11 +3471,11 @@ void scene_boxplot(keel::ArrayRef<Value> args, keel::usize nargout,
         const NodeId boxId = scene.createChartNode(ClassId::Line, grpId, false);
         Value bx = Value::matrix(1, 5, ValueType::DOUBLE, mr);
         Value by = Value::matrix(1, 5, ValueType::DOUBLE, mr);
-        bx.doubleDataMut()[0] = cx - hw; by.doubleDataMut()[0] = q1;
-        bx.doubleDataMut()[1] = cx + hw; by.doubleDataMut()[1] = q1;
-        bx.doubleDataMut()[2] = cx + hw; by.doubleDataMut()[2] = q3;
-        bx.doubleDataMut()[3] = cx - hw; by.doubleDataMut()[3] = q3;
-        bx.doubleDataMut()[4] = cx - hw; by.doubleDataMut()[4] = q1;
+        bx.dataMut<keel::f64>()[0] = cx - hw; by.dataMut<keel::f64>()[0] = q1;
+        bx.dataMut<keel::f64>()[1] = cx + hw; by.dataMut<keel::f64>()[1] = q1;
+        bx.dataMut<keel::f64>()[2] = cx + hw; by.dataMut<keel::f64>()[2] = q3;
+        bx.dataMut<keel::f64>()[3] = cx - hw; by.dataMut<keel::f64>()[3] = q3;
+        bx.dataMut<keel::f64>()[4] = cx - hw; by.dataMut<keel::f64>()[4] = q1;
         if (GraphicsNode *bn = scene.findNode(boxId)) {
             bn->props.put(keel::String::from("XData", mr), keel::move(bx));
             bn->props.put(keel::String::from("YData", mr), keel::move(by));
@@ -3483,8 +3484,8 @@ void scene_boxplot(keel::ArrayRef<Value> args, keel::usize nargout,
         const NodeId medId = scene.createChartNode(ClassId::Line, grpId, false);
         Value mx = Value::matrix(1, 2, ValueType::DOUBLE, mr);
         Value my = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        mx.doubleDataMut()[0] = cx - hw; my.doubleDataMut()[0] = med;
-        mx.doubleDataMut()[1] = cx + hw; my.doubleDataMut()[1] = med;
+        mx.dataMut<keel::f64>()[0] = cx - hw; my.dataMut<keel::f64>()[0] = med;
+        mx.dataMut<keel::f64>()[1] = cx + hw; my.dataMut<keel::f64>()[1] = med;
         if (GraphicsNode *mn = scene.findNode(medId)) {
             mn->props.put(keel::String::from("XData", mr), keel::move(mx));
             mn->props.put(keel::String::from("YData", mr), keel::move(my));
@@ -3497,7 +3498,7 @@ void scene_boxplot(keel::ArrayRef<Value> args, keel::usize nargout,
         Value xtk = Value::matrix(1, labels.size(), ValueType::DOUBLE, mr);
         Value xtl = numkit::cells::create(1, labels.size(), mr);
         for (keel::usize i = 0; i < labels.size(); ++i) {
-            xtk.doubleDataMut()[i] = keel::as<keel::f64>(i + 1);
+            xtk.dataMut<keel::f64>()[i] = keel::as<keel::f64>(i + 1);
             numkit::cells::atMut(xtl, i) = Value::fromString(labels[i], mr);
         }
         scene.setProperty(axId, "XTick", keel::move(xtk), mr);
@@ -3520,7 +3521,7 @@ void scene_probplot(keel::ArrayRef<Value> args, keel::usize nargout,
     keel::Array<keel::f64> ys(mr);
     if (idx < args.size() && args[idx].isNumeric()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> dv = args[idx].viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> dv = numkit::coerce::viewDouble(args[idx], scratch);
         for (keel::usize i = 0; i < dv.size(); ++i) {
             const keel::f64 v = dv[i];
             if (keel::is_finite(v)) ys.push_back(v);
@@ -3567,8 +3568,8 @@ void scene_probplot(keel::ArrayRef<Value> args, keel::usize nargout,
         Value yv = Value::matrix(1, n, ValueType::DOUBLE, mr);
         for (keel::usize i = 0; i < n; ++i) {
             const keel::f64 p = (keel::as<keel::f64>(i) + 0.5) / keel::as<keel::f64>(n);
-            xv.doubleDataMut()[i] = ys[i];
-            yv.doubleDataMut()[i] = normInv(p);
+            xv.dataMut<keel::f64>()[i] = ys[i];
+            yv.dataMut<keel::f64>()[i] = normInv(p);
         }
         if (GraphicsNode *dn = scene.findNode(dataLine)) {
             dn->props.put(keel::String::from("XData", mr), keel::move(xv));
@@ -3593,8 +3594,8 @@ void scene_probplot(keel::ArrayRef<Value> args, keel::usize nargout,
         Value ry = Value::matrix(1, kRefN, ValueType::DOUBLE, mr);
         for (keel::usize k = 0; k < kRefN; ++k) {
             const keel::f64 xk = ys[0] + (ys[n - 1] - ys[0]) * keel::as<keel::f64>(k) / keel::as<keel::f64>(kRefN - 1);
-            rx.doubleDataMut()[k] = xk;
-            ry.doubleDataMut()[k] = intercept + slope * xk;
+            rx.dataMut<keel::f64>()[k] = xk;
+            ry.dataMut<keel::f64>()[k] = intercept + slope * xk;
         }
         if (GraphicsNode *rn = scene.findNode(refLine)) {
             rn->props.put(keel::String::from("XData", mr), keel::move(rx));

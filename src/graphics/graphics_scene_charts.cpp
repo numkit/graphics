@@ -17,6 +17,7 @@
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/math.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::gfx {
 
@@ -27,7 +28,7 @@ void scanNumericBounds(const Value &v, keel::f64 &lo, keel::f64 &hi, bool &any) 
     if ((!v.isNumeric() && !v.isLogical()) || v.isEmpty())
         return;
     auto scratch = keel::get_scratch();
-    const auto vv = v.viewDouble(scratch);
+    const auto vv = coerce::viewDouble(v, scratch);
     const keel::f64 *p = vv.data();
     const keel::usize n = vv.size();
     keel::f64 curLo = lo;
@@ -214,9 +215,9 @@ Value GraphicsScene::nextSeriesColor(NodeId axId, keel::i32 &seriesIdxOut, keel:
     if (!ax || (ax->classId != ClassId::Axes && ax->classId != ClassId::PolarAxes)) {
         seriesIdxOut = 1;
         Value rgb = Value::matrix(1, 3, ValueType::DOUBLE, res);
-        rgb.doubleDataMut()[0] = 0.066;
-        rgb.doubleDataMut()[1] = 0.443;
-        rgb.doubleDataMut()[2] = 0.745;
+        rgb.dataMut<keel::f64>()[0] = 0.066;
+        rgb.dataMut<keel::f64>()[1] = 0.443;
+        rgb.dataMut<keel::f64>()[2] = 0.745;
         return rgb;
     }
     const Value co = getProperty(axId, "ColorOrder", res);
@@ -232,16 +233,16 @@ Value GraphicsScene::nextSeriesColor(NodeId axId, keel::i32 &seriesIdxOut, keel:
     if (nRows > 0) {
         const keel::usize row = keel::as<keel::usize>(idx - 1) % nRows;
         keel::ArenaTemp scratch = keel::get_scratch(res);
-        const keel::ArrayRef<keel::f64> cov = co.viewDouble(scratch);
-        rgb.doubleDataMut()[0] = cov[row];
-        rgb.doubleDataMut()[1] = cov[row + nRows];
-        rgb.doubleDataMut()[2] = cov[row + 2 * nRows];
+        const keel::ArrayRef<keel::f64> cov = coerce::viewDouble(co, scratch);
+        rgb.dataMut<keel::f64>()[0] = cov[row];
+        rgb.dataMut<keel::f64>()[1] = cov[row + nRows];
+        rgb.dataMut<keel::f64>()[2] = cov[row + 2 * nRows];
         const keel::i32 nextIdx = keel::as<keel::i32>(keel::as<keel::usize>(idx) % nRows) + 1;
         ax->props.put(keel::String::from("ColorOrderIndex", mr_), Value::scalar(keel::as<keel::f64>(nextIdx), mr_));
     } else {
-        rgb.doubleDataMut()[0] = 0.066;
-        rgb.doubleDataMut()[1] = 0.443;
-        rgb.doubleDataMut()[2] = 0.745;
+        rgb.dataMut<keel::f64>()[0] = 0.066;
+        rgb.dataMut<keel::f64>()[1] = 0.443;
+        rgb.dataMut<keel::f64>()[2] = 0.745;
     }
     ax->props.put(keel::String::from("NextSeriesIndex", mr_), Value::scalar(keel::as<keel::f64>(nsi + 1), mr_));
     return rgb;
@@ -321,8 +322,8 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
             keel::f64 lo = 0.0, hi = 1.0;
             computeNiceLimitRange(keel::min(0.0, rmin), rmax, "tickaligned", false, rAxisPt, false, lo, hi);
             Value rl = Value::matrix(1, 2, ValueType::DOUBLE, res);
-            rl.doubleDataMut()[0] = keel::max(0.0, lo);
-            rl.doubleDataMut()[1] = keel::max(rl.doubleDataMut()[0] + 1e-6, hi);
+            rl.dataMut<keel::f64>()[0] = keel::max(0.0, lo);
+            rl.dataMut<keel::f64>()[1] = keel::max(rl.dataMut<keel::f64>()[0] + 1e-6, hi);
             ax->props.put(keel::String::from("RLim", mr_), keel::move(rl));
             ax->version = generation_ + 1;
         }
@@ -392,7 +393,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
     bool isView3D = false;
     if (viewV.isNumeric() && viewV.numel() >= 2) {
         keel::ArenaTemp scratch = keel::get_scratch(res);
-        const keel::ArrayRef<keel::f64> vv = viewV.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> vv = coerce::viewDouble(viewV, scratch);
         viewAz = vv[0];
         viewEl = vv[1];
         isView3D = keel::abs(viewEl - 90.0) > 1e-6;
@@ -477,7 +478,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
             const keel::usize rows = (cd && !cd->isEmpty()) ? keel::max<keel::usize>(1, cd->dims().rows()) : 1;
             if (xd && !xd->isEmpty()) {
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> xdv = xd->viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> xdv = coerce::viewDouble(*xd, scratch);
                 keel::f64 x0 = xdv[0];
                 keel::f64 x1 = xdv[xdv.size() - 1];
                 if (x1 < x0) keel::swap(x0, x1);
@@ -493,7 +494,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
             }
             if (yd && !yd->isEmpty()) {
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> ydv = yd->viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> ydv = coerce::viewDouble(*yd, scratch);
                 keel::f64 y0 = ydv[0];
                 keel::f64 y1 = ydv[ydv.size() - 1];
                 if (y1 < y0) keel::swap(y0, y1);
@@ -547,8 +548,8 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
             && xd->numel() == yd->numel()) {
             const keel::usize np = xd->numel();
             keel::ArenaTemp scratch = keel::get_scratch(res);
-            const keel::ArrayRef<keel::f64> xdv = xd->viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> ydv = yd->viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> xdv = coerce::viewDouble(*xd, scratch);
+            const keel::ArrayRef<keel::f64> ydv = coerce::viewDouble(*yd, scratch);
             for (keel::usize k = 0; k < np; ++k) {
                 const keel::f64 xv = xdv[k];
                 const keel::f64 yv = ydv[k];
@@ -596,10 +597,10 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
                 const keel::usize nq = keel::min(keel::min(qxd->numel(), qyd->numel()),
                                                  keel::min(ud->numel(), vd->numel()));
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> xdv = qxd->viewDouble(scratch);
-                const keel::ArrayRef<keel::f64> ydv = qyd->viewDouble(scratch);
-                const keel::ArrayRef<keel::f64> udv = ud->viewDouble(scratch);
-                const keel::ArrayRef<keel::f64> vdv = vd->viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> xdv = coerce::viewDouble(*qxd, scratch);
+                const keel::ArrayRef<keel::f64> ydv = coerce::viewDouble(*qyd, scratch);
+                const keel::ArrayRef<keel::f64> udv = coerce::viewDouble(*ud, scratch);
+                const keel::ArrayRef<keel::f64> vdv = coerce::viewDouble(*vd, scratch);
                 const bool autoScale = !asciiEqualNoCase(getProperty(cid, "AutoScale", res).toString(), "off");
                 keel::f64 scaleFactor = 0.9;
                 const keel::f64 af = getProperty(cid, "AutoScaleFactor", res).toScalar();
@@ -666,8 +667,8 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
             const Value *yn = ch->props.get("YNegativeDelta");
             if (eyd && yp && eyd->numel() == yp->numel()) {
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> ydv = eyd->viewDouble(scratch);
-                const keel::ArrayRef<keel::f64> ypv = yp->viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> ydv = coerce::viewDouble(*eyd, scratch);
+                const keel::ArrayRef<keel::f64> ypv = coerce::viewDouble(*yp, scratch);
                 for (keel::usize i = 0; i < eyd->numel(); ++i) {
                     const keel::f64 hi = ydv[i] + keel::abs(ypv[i]);
                     if (keel::is_finite(hi)) ymax = anyY ? keel::max(ymax, hi) : hi;
@@ -675,8 +676,8 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
             }
             if (eyd && yn && eyd->numel() == yn->numel()) {
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> ydv = eyd->viewDouble(scratch);
-                const keel::ArrayRef<keel::f64> ynv = yn->viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> ydv = coerce::viewDouble(*eyd, scratch);
+                const keel::ArrayRef<keel::f64> ynv = coerce::viewDouble(*yn, scratch);
                 for (keel::usize i = 0; i < eyd->numel(); ++i) {
                     const keel::f64 lo = ydv[i] - keel::abs(ynv[i]);
                     if (keel::is_finite(lo)) ymin = anyY ? keel::min(ymin, lo) : lo;
@@ -686,7 +687,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
         if (ch->classId == ClassId::Rectangle) {
             if (const Value *pos = ch->props.get("Position"); pos && pos->isNumeric() && pos->numel() == 4) {
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> pv = pos->viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(*pos, scratch);
                 const keel::f64 rx0 = pv[0];
                 const keel::f64 ry0 = pv[1];
                 const keel::f64 rx1 = rx0 + pv[2];
@@ -709,7 +710,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
                 const keel::usize nr = verts->dims().rows();
                 const keel::usize nc = verts->dims().cols();
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> vv = verts->viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> vv = coerce::viewDouble(*verts, scratch);
                 for (keel::usize r = 0; r < nr; ++r) {
                     if (nc >= 1) {
                         const keel::f64 vx = vv[r];
@@ -753,7 +754,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
                 scanNumericBounds(*xd, catMin, catMax, anyCat);
                 if (xd->numel() > maxN) maxN = xd->numel();
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> xdv = xd->viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> xdv = coerce::viewDouble(*xd, scratch);
                 for (keel::usize j = 1; j < xdv.size(); ++j) {
                     const keel::f64 d = keel::abs(xdv[j] - xdv[j - 1]);
                     if (d > 1e-12 && d < minStep) minStep = d;
@@ -775,7 +776,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
                 const Value *yd = bn->props.get("YData");
                 if (!yd) continue;
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> ydv = yd->viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> ydv = coerce::viewDouble(*yd, scratch);
                 for (keel::usize j = 0; j < ydv.size() && j < maxN; ++j) {
                     const keel::f64 yv = ydv[j];
                     if (!keel::is_finite(yv)) continue;
@@ -795,7 +796,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
                 if (!bn) continue;
                 if (const Value *yd = bn->props.get("YData")) {
                     keel::ArenaTemp scratch = keel::get_scratch(res);
-                    const keel::ArrayRef<keel::f64> ydv = yd->viewDouble(scratch);
+                    const keel::ArrayRef<keel::f64> ydv = coerce::viewDouble(*yd, scratch);
                     for (keel::usize j = 0; j < ydv.size(); ++j) {
                         const keel::f64 yv = ydv[j];
                         if (keel::is_finite(yv)) {
@@ -869,7 +870,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
             const Value *yd = an->props.get("YData");
             if (!yd) continue;
             keel::ArenaTemp scratch = keel::get_scratch(res);
-            const keel::ArrayRef<keel::f64> ydv = yd->viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> ydv = coerce::viewDouble(*yd, scratch);
             for (keel::usize j = 0; j < ydv.size() && j < maxN; ++j) {
                 const keel::f64 yv = ydv[j];
                 if (!keel::is_finite(yv)) continue;
@@ -937,8 +938,8 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
         computeNiceLimitRange(dmin, dmax, meth, isLog, axisPt, isHoriz, lo, hi,
                               isView3D && (axisChar == 'x' || axisChar == 'y' || axisChar == 'z'));
         Value lv = Value::matrix(1, 2, ValueType::DOUBLE, res);
-        lv.doubleDataMut()[0] = lo;
-        lv.doubleDataMut()[1] = hi;
+        lv.dataMut<keel::f64>()[0] = lo;
+        lv.dataMut<keel::f64>()[1] = hi;
         const bool routeRight = (axisChar == 'y' && ax->yyRightActive && ax->yAxisRightId != kInvalidNodeId);
         if (!routeRight)
             ax->props.put(keel::String::from(limP, mr_), lv);
@@ -990,10 +991,10 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
         if (dar.isNumeric() && dar.numel() >= 2 && curXL.isNumeric() && curXL.numel() >= 2
             && curYL.isNumeric() && curYL.numel() >= 2 && axPos.isNumeric() && axPos.numel() >= 4) {
             keel::ArenaTemp scratch = keel::get_scratch(res);
-            const keel::ArrayRef<keel::f64> darv = dar.viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> xlv = curXL.viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> ylv = curYL.viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> apv = axPos.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> darv = coerce::viewDouble(dar, scratch);
+            const keel::ArrayRef<keel::f64> xlv = coerce::viewDouble(curXL, scratch);
+            const keel::ArrayRef<keel::f64> ylv = coerce::viewDouble(curYL, scratch);
+            const keel::ArrayRef<keel::f64> apv = coerce::viewDouble(axPos, scratch);
             const keel::f64 darX = darv[0];
             const keel::f64 darY = darv[1];
             keel::f64 figW = 560.0, figH = 420.0;
@@ -1004,7 +1005,7 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
                 if (an->classId == ClassId::Figure) {
                     const Value fp = getProperty(anc, "Position", res);
                     if (fp.isNumeric() && fp.numel() >= 4) {
-                        const keel::ArrayRef<keel::f64> fpv = fp.viewDouble(scratch);
+                        const keel::ArrayRef<keel::f64> fpv = coerce::viewDouble(fp, scratch);
                         if (fpv[2] > 0.0 && fpv[3] > 0.0) {
                             figW = fpv[2];
                             figH = fpv[3];
@@ -1026,8 +1027,8 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
                     const keel::f64 cx = 0.5 * (xlo + xhi);
                     const keel::f64 half = 0.5 * dy * targetDataAspect;
                     Value lv = Value::matrix(1, 2, ValueType::DOUBLE, res);
-                    lv.doubleDataMut()[0] = cx - half;
-                    lv.doubleDataMut()[1] = cx + half;
+                    lv.dataMut<keel::f64>()[0] = cx - half;
+                    lv.dataMut<keel::f64>()[1] = cx + half;
                     ax->props.put(keel::String::from("XLim", mr_), lv);
                     if (GraphicsNode *rn = findNode(ax->xAxisId))
                         rn->props.put(keel::String::from("Limits", mr_), lv);
@@ -1036,8 +1037,8 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
                     const keel::f64 cy = 0.5 * (ylo + yhi);
                     const keel::f64 half = 0.5 * dx / targetDataAspect;
                     Value lv = Value::matrix(1, 2, ValueType::DOUBLE, res);
-                    lv.doubleDataMut()[0] = cy - half;
-                    lv.doubleDataMut()[1] = cy + half;
+                    lv.dataMut<keel::f64>()[0] = cy - half;
+                    lv.dataMut<keel::f64>()[1] = cy + half;
                     ax->props.put(keel::String::from("YLim", mr_), lv);
                     const NodeId yRid = (ax->yyRightActive && ax->yAxisRightId != kInvalidNodeId)
                                             ? ax->yAxisRightId : ax->yAxisId;
@@ -1095,8 +1096,8 @@ void GraphicsScene::recomputeBarEndPoints(NodeId axId, keel::Allocator *mr)
         const bool isStacked = (M > 1) && asciiEqualNoCase(layout, "stacked");
 
         keel::ArenaTemp scratch = keel::get_scratch(res);
-        const keel::ArrayRef<keel::f64> xdv = xd->viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> ydv = yd->viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xdv = coerce::viewDouble(*xd, scratch);
+        const keel::ArrayRef<keel::f64> ydv = coerce::viewDouble(*yd, scratch);
 
         // Compute typical x spacing for grouped offset.
         keel::f64 dx = 1.0;
@@ -1115,18 +1116,18 @@ void GraphicsScene::recomputeBarEndPoints(NodeId axId, keel::Allocator *mr)
         Value xep = Value::matrix(1, n, ValueType::DOUBLE, res);
         Value yep = Value::matrix(1, n, ValueType::DOUBLE, res);
         for (keel::usize j = 0; j < n; ++j) {
-            xep.doubleDataMut()[j] = xdv[j] + offset;
+            xep.dataMut<keel::f64>()[j] = xdv[j] + offset;
             const keel::f64 yv = (j < ydv.size()) ? ydv[j] : 0.0;
             if (isStacked && keel::is_finite(yv)) {
                 if (yv >= 0.0) {
                     posStack[j] += yv;
-                    yep.doubleDataMut()[j] = posStack[j];
+                    yep.dataMut<keel::f64>()[j] = posStack[j];
                 } else {
                     negStack[j] += yv;
-                    yep.doubleDataMut()[j] = negStack[j];
+                    yep.dataMut<keel::f64>()[j] = negStack[j];
                 }
             } else {
-                yep.doubleDataMut()[j] = yv;
+                yep.dataMut<keel::f64>()[j] = yv;
             }
         }
         bn->props.put(keel::String::from("XEndPoints", mr_), keel::move(xep));
@@ -1144,9 +1145,9 @@ void GraphicsScene::recomputeHistogramBins(NodeId histId, keel::Allocator *mr)
     const Value *dataV = hn->props.get("Data");
     if (!dataV || !dataV->isNumeric() || dataV->isEmpty()) {
         Value eV = Value::matrix(1, 2, ValueType::DOUBLE, res);
-        eV.doubleDataMut()[0] = 0.0; eV.doubleDataMut()[1] = 1.0;
+        eV.dataMut<keel::f64>()[0] = 0.0; eV.dataMut<keel::f64>()[1] = 1.0;
         Value vV = Value::matrix(1, 1, ValueType::DOUBLE, res);
-        vV.doubleDataMut()[0] = 0.0;
+        vV.dataMut<keel::f64>()[0] = 0.0;
         hn->props.put(keel::String::from("BinEdges", mr_), eV);
         hn->props.put(keel::String::from("Values", mr_), vV);
         hn->props.put(keel::String::from("NumBins", mr_), Value::scalar(1.0, mr_));
@@ -1180,7 +1181,7 @@ void GraphicsScene::recomputeHistogramBins(NodeId histId, keel::Allocator *mr)
     if (const Value *blV = hn->props.get("BinLimits"); blV && blV->isNumeric() && blV->numel() >= 2
         && asciiEqualNoCase(getProperty(histId, "BinLimitsMode", res).toString(), "manual")) {
         keel::ArenaTemp scratch = keel::get_scratch(res);
-        const keel::ArrayRef<keel::f64> blv = blV->viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> blv = coerce::viewDouble(*blV, scratch);
         spec.hasBinLimits = true;
         spec.limLo = blv[0];
         spec.limHi = blv[1];
@@ -1209,19 +1210,19 @@ void GraphicsScene::recomputeHistogramBins(NodeId histId, keel::Allocator *mr)
     if (isPercentage && valsVal.isNumeric()) {
         Value pct = Value::matrix(valsVal.dims().rows(), valsVal.dims().cols(), ValueType::DOUBLE, res);
         keel::ArenaTemp scratch = keel::get_scratch(res);
-        const keel::ArrayRef<keel::f64> vv = valsVal.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> vv = coerce::viewDouble(valsVal, scratch);
         for (keel::usize i = 0; i < vv.size(); ++i)
-            pct.doubleDataMut()[i] = vv[i] * 100.0;
+            pct.dataMut<keel::f64>()[i] = vv[i] * 100.0;
         valsVal = keel::move(pct);
     }
 
     const keel::usize ne = edgesVal.numel();
     const keel::usize nb = (ne >= 2) ? (ne - 1) : 0;
     keel::ArenaTemp scratch = keel::get_scratch(res);
-    const keel::ArrayRef<keel::f64> ev = (ne >= 1) ? edgesVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::ArrayRef<keel::f64> ev = (ne >= 1) ? coerce::viewDouble(edgesVal, scratch) : keel::ArrayRef<keel::f64>{};
     Value blV = Value::matrix(1, 2, ValueType::DOUBLE, res);
-    blV.doubleDataMut()[0] = (ne >= 1) ? ev[0] : 0.0;
-    blV.doubleDataMut()[1] = (ne >= 1) ? ev[ne - 1] : 1.0;
+    blV.dataMut<keel::f64>()[0] = (ne >= 1) ? ev[0] : 0.0;
+    blV.dataMut<keel::f64>()[1] = (ne >= 1) ? ev[ne - 1] : 1.0;
 
     hn->props.put(keel::String::from("BinEdges", mr_), edgesVal);
     hn->props.put(keel::String::from("Values", mr_), valsVal);
@@ -1250,9 +1251,9 @@ void GraphicsScene::syncPatchVerticesAndData(NodeId patchId, keel::StringRef cha
             const bool hasZ = zd && zd->isNumeric() && zd->numel() == n;
             const keel::usize cols = hasZ ? 3 : 2;
             Value verts = Value::matrix(n, cols, ValueType::DOUBLE, res);
-            xd->copyAsDouble(verts.doubleDataMut());
-            yd->copyAsDouble(verts.doubleDataMut() + n);
-            if (hasZ) zd->copyAsDouble(verts.doubleDataMut() + 2 * n);
+            coerce::copyAsDouble(*xd, verts.dataMut<keel::f64>());
+            coerce::copyAsDouble(*yd, verts.dataMut<keel::f64>() + n);
+            if (hasZ) coerce::copyAsDouble(*zd, verts.dataMut<keel::f64>() + 2 * n);
             const keel::usize nFaces = xd->dims().cols();
             const keel::usize nPerFace = xd->dims().rows();
             const keel::usize fRows = (nPerFace == 1) ? 1 : nFaces;
@@ -1260,7 +1261,7 @@ void GraphicsScene::syncPatchVerticesAndData(NodeId patchId, keel::StringRef cha
             Value faces = Value::matrix(fRows, fCols, ValueType::DOUBLE, res);
             for (keel::usize r = 0; r < fRows; ++r) {
                 for (keel::usize c = 0; c < fCols; ++c)
-                    faces.doubleDataMut()[r + c * fRows] = keel::as<keel::f64>(r * fCols + c + 1);
+                    faces.dataMut<keel::f64>()[r + c * fRows] = keel::as<keel::f64>(r * fCols + c + 1);
             }
             pn->props.put(keel::String::from("Vertices", mr_), keel::move(verts));
             pn->props.put(keel::String::from("Faces", mr_), keel::move(faces));
@@ -1279,8 +1280,8 @@ void GraphicsScene::syncPatchVerticesAndData(NodeId patchId, keel::StringRef cha
             Value zd = (vc >= 3) ? Value::matrix(fc, fr, ValueType::DOUBLE, res)
                                  : Value::matrix(0, 0, ValueType::DOUBLE, res);
             keel::ArenaTemp scratch = keel::get_scratch(res);
-            const keel::ArrayRef<keel::f64> vv = verts->viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> fv = faces->viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> vv = coerce::viewDouble(*verts, scratch);
+            const keel::ArrayRef<keel::f64> fv = coerce::viewDouble(*faces, scratch);
             for (keel::usize f = 0; f < fr; ++f) {
                 for (keel::usize k = 0; k < fc; ++k) {
                     const keel::f64 rawIdx = fv[f + k * fr];
@@ -1291,9 +1292,9 @@ void GraphicsScene::syncPatchVerticesAndData(NodeId patchId, keel::StringRef cha
                         yv = vv[vi + vr];
                         if (vc >= 3) zv = vv[vi + 2 * vr];
                     }
-                    xd.doubleDataMut()[k + f * fc] = xv;
-                    yd.doubleDataMut()[k + f * fc] = yv;
-                    if (vc >= 3) zd.doubleDataMut()[k + f * fc] = zv;
+                    xd.dataMut<keel::f64>()[k + f * fc] = xv;
+                    yd.dataMut<keel::f64>()[k + f * fc] = yv;
+                    if (vc >= 3) zd.dataMut<keel::f64>()[k + f * fc] = zv;
                 }
             }
             pn->props.put(keel::String::from("XData", mr_), keel::move(xd));
@@ -1318,9 +1319,9 @@ void GraphicsScene::animatedLineAddPoints(NodeId alId, const Value &x, const Val
     if (hasZ) al->animHasZ = true;
     {
         keel::ArenaTemp scratch = keel::get_scratch(res);
-        const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> yv = y.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> zv = hasZ ? z->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+        const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
+        const keel::ArrayRef<keel::f64> yv = coerce::viewDouble(y, scratch);
+        const keel::ArrayRef<keel::f64> zv = hasZ ? coerce::viewDouble(*z, scratch) : keel::ArrayRef<keel::f64>{};
         for (keel::usize i = 0; i < n; ++i) {
             al->animX.push_back(xv[i]);
             al->animY.push_back(yv[i]);
@@ -1387,13 +1388,13 @@ void GraphicsScene::animatedLineGetPoints(NodeId alId, Value &xOut, Value &yOut,
     xOut = Value::matrix(1, n, ValueType::DOUBLE, res);
     yOut = Value::matrix(1, n, ValueType::DOUBLE, res);
     for (keel::usize i = 0; i < n; ++i) {
-        xOut.doubleDataMut()[i] = al->animX[i];
-        yOut.doubleDataMut()[i] = al->animY[i];
+        xOut.dataMut<keel::f64>()[i] = al->animX[i];
+        yOut.dataMut<keel::f64>()[i] = al->animY[i];
     }
     if (wantZ) {
         zOut = Value::matrix(1, n, ValueType::DOUBLE, res);
         for (keel::usize i = 0; i < n; ++i)
-            zOut.doubleDataMut()[i] = al->animZ[i];
+            zOut.dataMut<keel::f64>()[i] = al->animZ[i];
     }
 }
 

@@ -16,6 +16,7 @@
 #include <numkit/graphics/graphics_scene.hpp>
 #include "layout_metrics.hpp"
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::gfx {
 
@@ -31,7 +32,7 @@ bool extractRgb(const Value &v, RenderRgb &out) noexcept
         return keel::as<keel::u8>(keel::round_i64(d * 255.0));
     };
     keel::ArenaTemp scratch = keel::get_scratch();
-    const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> dv = coerce::viewDouble(v, scratch);
     out = RenderRgb(c255(dv[0]), c255(dv[1]), c255(dv[2]));
     return true;
 }
@@ -40,7 +41,7 @@ keel::Array<keel::f64> extractVec1D(const Value &v)
 {
     if (!v.isNumeric() || v.isEmpty())
         return {};
-    return v.toDoubleArray();
+    return coerce::toDoubleArray(v);
 }
 
 void extractMat2DRowMajor(const Value &m, keel::Array<keel::f64> &out,
@@ -57,7 +58,7 @@ void extractMat2DRowMajor(const Value &m, keel::Array<keel::f64> &out,
         return;
     out.resize(rows * cols);
     auto scratch = keel::get_scratch();
-    const auto mv = m.viewDouble(scratch);
+    const auto mv = coerce::viewDouble(m, scratch);
     for (keel::usize r = 0; r < rows; ++r) {
         for (keel::usize c = 0; c < cols; ++c)
             out[r * cols + c] = mv[r + c * rows];
@@ -97,7 +98,7 @@ void extractLimitPair(const GraphicsScene &scene, NodeId id, const char *prop,
     if (!lv.isNumeric() || lv.numel() < 2)
         return;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> lvv = lv.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> lvv = coerce::viewDouble(lv, scratch);
     const keel::f64 lo = lvv[0];
     const keel::f64 hi = lvv[1];
     if (keel::is_finite(lo) && keel::is_finite(hi) && hi > lo) {
@@ -257,7 +258,7 @@ void projectColormap(const GraphicsScene &scene, NodeId ownerId,
             return keel::as<keel::u8>(keel::round_i64(d * 255.0));
         };
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> cmv = cm.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> cmv = coerce::viewDouble(cm, scratch);
         for (keel::usize r = 0; r < rows; ++r) {
             dst.customColormap.push_back(RenderRgb(
                 c255(cmv[r + 0 * rows]),
@@ -280,7 +281,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
         const Value pos = scene.getProperty(axId, "Position", mr);
         if (pos.isNumeric() && pos.numel() >= 4) {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> pv = pos.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(pos, scratch);
             const keel::f64 l = pv[0];
             const keel::f64 b = pv[1];
             const keel::f64 w = pv[2];
@@ -407,7 +408,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
             const Value dar = scene.getProperty(axId, "DataAspectRatio", mr);
             if (dar.isNumeric() && dar.numel() >= 2) {
                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const keel::ArrayRef<keel::f64> darv = dar.viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> darv = coerce::viewDouble(dar, scratch);
                 if (darv[0] > 0.0 && darv[1] > 0.0) {
                     dst.hasDataAspectRatio = true;
                     dst.dataAspectX = darv[0];
@@ -425,7 +426,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
             const Value pbar = scene.getProperty(axId, "PlotBoxAspectRatio", mr);
             if (pbar.isNumeric() && pbar.numel() >= 2) {
                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const keel::ArrayRef<keel::f64> pbv = pbar.viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> pbv = coerce::viewDouble(pbar, scratch);
                 if (pbv[0] > 0.0 && pbv[1] > 0.0) {
                     dst.hasPlotBoxAspectRatio = true;
                     dst.plotBoxAspectX = pbv[0];
@@ -489,7 +490,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
             const Value vv = scene.getProperty(axId, "View", mr);
             if (vv.isNumeric() && vv.numel() >= 2) {
                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const keel::ArrayRef<keel::f64> vvv = vv.viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> vvv = coerce::viewDouble(vv, scratch);
                 dst.viewAz = vvv[0];
                 dst.viewEl = vvv[1];
             }
@@ -529,7 +530,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                             if (const Value *rv = lblNode->props.get("Rotation");
                                 rv && rv->isNumeric() && rv->numel() >= 1) {
                                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                                const keel::f64 rot = rv->viewDouble(scratch)[0];
+                                const keel::f64 rot = coerce::viewDouble(*rv, scratch)[0];
                                 if (keel::is_finite(rot)) {
                                     dst.colorbarLabelRotation = rot;
                                     dst.hasColorbarLabelRotation = true;
@@ -611,7 +612,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                         ds.cdataCols = 3;
                         ds.cdata.resize(nPts * 3);
                         keel::ArenaTemp scratch = keel::get_scratch(mr);
-                        const keel::ArrayRef<keel::f64> cdv = cd.viewDouble(scratch);
+                        const keel::ArrayRef<keel::f64> cdv = coerce::viewDouble(cd, scratch);
                         for (keel::usize r = 0; r < nPts; ++r) {
                             ds.cdata[r * 3 + 0] = cdv[r + 0 * nPts];
                             ds.cdata[r * 3 + 1] = cdv[r + 1 * nPts];
@@ -710,7 +711,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
             ds.x.resize(nb);
             {
                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const keel::ArrayRef<keel::f64> ev = edges.viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> ev = coerce::viewDouble(edges, scratch);
                 for (keel::usize k = 0; k < nb && k + 1 < ev.size(); ++k)
                     ds.x[k] = 0.5 * (ev[k] + ev[k + 1]);
                 if (!(ds.binWidth > 0.0) && ev.size() >= 2)
@@ -743,7 +744,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                 const keel::usize plane = rows * cols;
                 const bool isU8 = (cd.type() == ValueType::UINT8);
                 auto scratch = keel::get_scratch(mr);
-                const auto cdv = cd.viewDouble(scratch);
+                const auto cdv = coerce::viewDouble(cd, scratch);
                 ds.imagePixels.resize(plane * 4u, 255u);
                 for (keel::usize r = 0; r < rows; ++r) {
                     for (keel::usize c = 0; c < cols; ++c) {
@@ -763,7 +764,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                 ds.kind = RenderChartKind::ImageIndexed;
                 const keel::usize n = rows * cols;
                 auto scratch = keel::get_scratch(mr);
-                const auto cdv = cd.viewDouble(scratch);
+                const auto cdv = coerce::viewDouble(cd, scratch);
                 keel::f64 lo = keel::Limits<keel::f64>::infinity();
                 keel::f64 hi = -keel::Limits<keel::f64>::infinity();
                 for (keel::usize k = 0; k < n; ++k) {
@@ -812,7 +813,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
             const Value pos = scene.getProperty(cid, "Position", mr);
             if (pos.numel() >= 2) {
                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const keel::ArrayRef<keel::f64> pv = pos.viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(pos, scratch);
                 ds.x.push_back(pv[0]);
                 ds.y.push_back(pv[1]);
             }
@@ -883,7 +884,7 @@ void projectFigureAnnotation(const GraphicsScene &scene, NodeId cid,
     an.type = keel::String::from("textbox");
     {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> pv = pos.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(pos, scratch);
         an.x1 = pv[0];
         an.y1 = pv[1];
         an.x2 = an.x1 + pv[2];
@@ -922,7 +923,7 @@ bool projectSceneFigureToRenderState(const GraphicsScene &scene, NodeId figId,
         const Value fpos = scene.getProperty(figId, "Position", res);
         if (fpos.isNumeric() && fpos.numel() >= 4) {
             keel::ArenaTemp scratch = keel::get_scratch(res);
-            const keel::ArrayRef<keel::f64> fpv = fpos.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> fpv = coerce::viewDouble(fpos, scratch);
             const keel::f64 fw = fpv[2];
             const keel::f64 fh = fpv[3];
             if (fw > 0.0 && fh > 0.0) {

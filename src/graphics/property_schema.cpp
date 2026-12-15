@@ -18,6 +18,7 @@
 #include <numkit/graphics/property_schema.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::gfx {
 
@@ -247,27 +248,27 @@ bool parseHexDigit(char c, keel::u32 &out) noexcept
 Value makeRgb(keel::f64 r, keel::f64 g, keel::f64 b, keel::Allocator *mr)
 {
     Value out = Value::matrix(1, 3, ValueType::DOUBLE, mr);
-    out.doubleDataMut()[0] = r;
-    out.doubleDataMut()[1] = g;
-    out.doubleDataMut()[2] = b;
+    out.dataMut<keel::f64>()[0] = r;
+    out.dataMut<keel::f64>()[1] = g;
+    out.dataMut<keel::f64>()[2] = b;
     return out;
 }
 
 Value makeVec2(keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
     Value out = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    out.doubleDataMut()[0] = a;
-    out.doubleDataMut()[1] = b;
+    out.dataMut<keel::f64>()[0] = a;
+    out.dataMut<keel::f64>()[1] = b;
     return out;
 }
 
 Value makeVec4(keel::f64 a, keel::f64 b, keel::f64 c, keel::f64 d, keel::Allocator *mr)
 {
     Value out = Value::matrix(1, 4, ValueType::DOUBLE, mr);
-    out.doubleDataMut()[0] = a;
-    out.doubleDataMut()[1] = b;
-    out.doubleDataMut()[2] = c;
-    out.doubleDataMut()[3] = d;
+    out.dataMut<keel::f64>()[0] = a;
+    out.dataMut<keel::f64>()[1] = b;
+    out.dataMut<keel::f64>()[2] = c;
+    out.dataMut<keel::f64>()[3] = d;
     return out;
 }
 
@@ -427,7 +428,7 @@ const ClassSchema *schemaByDefaultPrefix(keel::StringRef prefix) noexcept
 keel::String parseOnOff(const Value &v, keel::StringRef propName)
 {
     if (v.isLogical() && v.numel() == 1)
-        return keel::String::from(v.logicalData()[0] != 0 ? "on" : "off");
+        return keel::String::from(v.logicalSpan().data()[0] != 0 ? "on" : "off");
     if (v.isNumeric() && !v.isComplex() && v.numel() == 1) {
         const keel::f64 d = v.toScalar();
         if (d == 1.0) return keel::String::from("on");
@@ -451,7 +452,7 @@ Value parseColorSpec(const Value &v, bool allowNone, bool allowAuto,
             throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:InvalidColor");
         }
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> dv = coerce::viewDouble(v, scratch);
         const keel::f64 r = dv[0];
         const keel::f64 g = dv[1];
         const keel::f64 b = dv[2];
@@ -606,7 +607,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
         }
         const keel::usize n = v.numel();
         Value out = Value::matrix(1, n, ValueType::DOUBLE, mr);
-        v.copyAsDouble(out.doubleDataMut());
+        coerce::copyAsDouble(v, out.dataMut<keel::f64>());
         return out;
     }
     case PropKind::DoubleMatrix: {
@@ -628,7 +629,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
         const keel::usize r = v.dims().rows();
         const keel::usize c = v.dims().cols();
         Value out = Value::matrix(r, c, ValueType::DOUBLE, mr);
-        v.copyAsDouble(out.doubleDataMut());
+        coerce::copyAsDouble(v, out.dataMut<keel::f64>());
         return out;
     }
     case PropKind::DoubleArray: {
@@ -638,8 +639,8 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
                 return v;
             const keel::usize n = v.numel();
             Value out = Value::matrixUninit(v.dims().rows(), v.dims().cols(), ValueType::DOUBLE, mr);
-            const keel::u8 *src = v.logicalData();
-            keel::f64 *dst = out.doubleDataMut();
+            const keel::u8 *src = v.logicalSpan().data();
+            keel::f64 *dst = out.dataMut<keel::f64>();
             for (keel::usize i = 0; i < n; ++i)
                 dst[i] = keel::as<keel::f64>(src[i]);
             return out;
@@ -653,7 +654,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
         if (keel::StringRef(spec.name) == "CData" && v.dims().ndim() >= 3)
             return v;
         Value out = Value::matrixUninit(v.dims().rows(), v.dims().cols(), ValueType::DOUBLE, mr);
-        v.copyAsDouble(out.doubleDataMut());
+        coerce::copyAsDouble(v, out.dataMut<keel::f64>());
         return out;
     }
     case PropKind::OnOff: {
@@ -697,7 +698,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
             const keel::usize n = v.numel();
             Value cell = cells::create(n, 1, mr);
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> dv = coerce::viewDouble(v, scratch);
             for (keel::usize i = 0; i < n; ++i) {
                 keel::String s = keel::format("{:.6g}", dv[i]);
                 cells::atMut(cell, i) = Value::fromString(s, mr);
@@ -772,7 +773,7 @@ Value makeDefaultParulaColormap(keel::Allocator *mr)
     const keel::u8 *pal = numkit::figrender::namedPalette("parula", nPal);
     const keel::usize n = (nPal > 0) ? keel::as<keel::usize>(nPal) : 256u;
     Value out = Value::matrix(n, 3, ValueType::DOUBLE, mr);
-    keel::f64 *d = out.doubleDataMut();
+    keel::f64 *d = out.dataMut<keel::f64>();
     for (keel::usize i = 0; i < n; ++i) {
         d[i + 0 * n] = keel::as<keel::f64>(pal[i * 3 + 0]) / 255.0;
         d[i + 1 * n] = keel::as<keel::f64>(pal[i * 3 + 1]) / 255.0;
@@ -784,7 +785,7 @@ Value makeDefaultParulaColormap(keel::Allocator *mr)
 Value makeDefaultAlphamap(keel::Allocator *mr)
 {
     Value out = Value::matrix(1, 64, ValueType::DOUBLE, mr);
-    keel::f64 *d = out.doubleDataMut();
+    keel::f64 *d = out.dataMut<keel::f64>();
     for (keel::usize i = 0; i < 64; ++i)
         d[i] = keel::as<keel::f64>(i) / 63.0;
     return out;
@@ -793,7 +794,7 @@ Value makeDefaultAlphamap(keel::Allocator *mr)
 Value makeDefaultPointerShapeCData(keel::Allocator *mr)
 {
     Value out = Value::matrix(16, 16, ValueType::DOUBLE, mr);
-    keel::f64 *d = out.doubleDataMut();
+    keel::f64 *d = out.dataMut<keel::f64>();
     const keel::f64 qnan = keel::Limits<keel::f64>::quiet_nan();
     for (keel::usize i = 0; i < 256; ++i)
         d[i] = qnan;

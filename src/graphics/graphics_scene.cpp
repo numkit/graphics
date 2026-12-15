@@ -17,6 +17,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::gfx {
 
@@ -862,7 +863,7 @@ keel::f64 GraphicsScene::fontContainerHeightPt(NodeId id, keel::Allocator *mr) c
         const Value fp = getProperty(figId, "Position", res);
         if (fp.isNumeric() && fp.numel() >= 4) {
             keel::ArenaTemp scratch = keel::get_scratch(res);
-            const keel::f64 h = fp.viewDouble(scratch)[3];
+            const keel::f64 h = coerce::viewDouble(fp, scratch)[3];
             if (h > 0.0)
                 figH = h;
         }
@@ -886,7 +887,7 @@ keel::f64 GraphicsScene::fontContainerHeightPt(NodeId id, keel::Allocator *mr) c
         const Value ap = getProperty(axId, "Position", res);
         if (ap.isNumeric() && ap.numel() >= 4) {
             keel::ArenaTemp scratch = keel::get_scratch(res);
-            const keel::f64 h = ap.viewDouble(scratch)[3];
+            const keel::f64 h = coerce::viewDouble(ap, scratch)[3];
             if (h > 0.0)
                 posH = h;
         }
@@ -1324,7 +1325,7 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
                            || prop == "ThetaLim" || prop == "Limits");
     if (isLimVec && validated.isNumeric() && validated.numel() == 2) {
         keel::ArenaTemp scratch = keel::get_scratch(res);
-        const keel::ArrayRef<keel::f64> lv = validated.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> lv = coerce::viewDouble(validated, scratch);
         const keel::f64 lo = lv[0];
         const keel::f64 hi = lv[1];
         if (keel::is_nan(lo) || keel::is_nan(hi) || !(lo < hi)) {
@@ -1340,11 +1341,11 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
                         0, 0, "set", "", "numkit:graphics:InvalidPosition");
         }
         keel::ArenaTemp scratch = keel::get_scratch(res);
-        const keel::ArrayRef<keel::f64> pv = validated.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(validated, scratch);
         Value p3 = Value::matrix(1, 3, ValueType::DOUBLE, res);
-        p3.doubleDataMut()[0] = pv[0];
-        p3.doubleDataMut()[1] = pv[1];
-        p3.doubleDataMut()[2] = (validated.numel() == 3) ? pv[2] : 0.0;
+        p3.dataMut<keel::f64>()[0] = pv[0];
+        p3.dataMut<keel::f64>()[1] = pv[1];
+        p3.dataMut<keel::f64>()[2] = (validated.numel() == 3) ? pv[2] : 0.0;
         validated = keel::move(p3);
     }
 
@@ -1446,22 +1447,22 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
                 if (!asciiEqualNoCase(orient, "portrait"))
                     keel::swap(w, h);
                 Value ps = Value::matrix(1, 2, ValueType::DOUBLE, res);
-                ps.doubleDataMut()[0] = w;
-                ps.doubleDataMut()[1] = h;
+                ps.dataMut<keel::f64>()[0] = w;
+                ps.dataMut<keel::f64>()[1] = h;
                 n->props.put(keel::String::from("PaperSize", mr_), keel::move(ps));
             }
         } else if (prop == "PaperOrientation") {
             const Value curPs = getProperty(id, "PaperSize", res);
             if (curPs.numel() == 2) {
                 keel::ArenaTemp scratch = keel::get_scratch(res);
-                const keel::ArrayRef<keel::f64> psv = curPs.viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> psv = coerce::viewDouble(curPs, scratch);
                 keel::f64 w = psv[0];
                 keel::f64 h = psv[1];
                 const bool wantPortrait = asciiEqualNoCase(validated.toString(), "portrait");
                 if ((wantPortrait && w > h) || (!wantPortrait && w < h)) {
                     Value ps = Value::matrix(1, 2, ValueType::DOUBLE, res);
-                    ps.doubleDataMut()[0] = h;
-                    ps.doubleDataMut()[1] = w;
+                    ps.dataMut<keel::f64>()[0] = h;
+                    ps.dataMut<keel::f64>()[1] = w;
                     n->props.put(keel::String::from("PaperSize", mr_), keel::move(ps));
                 }
             }

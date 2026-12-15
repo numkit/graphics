@@ -8,6 +8,7 @@
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/string.h>
+#include <keel/array.h>
 
 #include <numkit/core/engine.hpp>
 #include <numkit/core/engine_attachment.hpp>

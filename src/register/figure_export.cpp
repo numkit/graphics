@@ -55,7 +55,7 @@ Value rgbBufferToValue(keel::ArrayRef<keel::u8> rgb, keel::i32 w, keel::i32 h, k
     const keel::usize Hp = keel::as<keel::usize>(h);
     const keel::usize Wp = keel::as<keel::usize>(w);
     Value A = Value::matrix3d(Hp, Wp, 3, ValueType::UINT8, mr);
-    keel::u8 *d = A.uint8DataMut();
+    keel::u8 *d = A.dataMut<keel::u8>();
     for (keel::usize r = 0; r < Hp; ++r)
         for (keel::usize c = 0; c < Wp; ++c)
             for (keel::usize ch = 0; ch < 3; ++ch)
@@ -545,16 +545,16 @@ void export_dendrogram(keel::ArrayRef<Value> args, keel::usize nargout,
         return;
     }
     Value H = Value::matrix(m, 1, ValueType::DOUBLE, mr);
-    for (keel::usize i = 0; i < m; ++i) H.doubleDataMut()[i] = 1.0;
+    for (keel::usize i = 0; i < m; ++i) H.dataMut<keel::f64>()[i] = 1.0;
     outs[0] = keel::move(H);
     if (nargout >= 2 && outs.size() >= 2) {
         Value T = Value::matrix(m + 1, 1, ValueType::DOUBLE, mr);
-        for (keel::usize i = 0; i <= m; ++i) T.doubleDataMut()[i] = keel::as<keel::f64>(i + 1);
+        for (keel::usize i = 0; i <= m; ++i) T.dataMut<keel::f64>()[i] = keel::as<keel::f64>(i + 1);
         outs[1] = keel::move(T);
     }
     if (nargout >= 3 && outs.size() >= 3) {
         Value P = Value::matrix(1, m + 1, ValueType::DOUBLE, mr);
-        for (keel::usize i = 0; i <= m; ++i) P.doubleDataMut()[i] = keel::as<keel::f64>(i + 1);
+        for (keel::usize i = 0; i <= m; ++i) P.dataMut<keel::f64>()[i] = keel::as<keel::f64>(i + 1);
         outs[2] = keel::move(P);
     }
 }
@@ -572,7 +572,7 @@ void evalColormap(const char *cname, keel::ArrayRef<Value> args,
     }
     Value C = Value::matrix(m, 3, ValueType::DOUBLE, mr);
     if (m > 0) {
-        keel::f64 *d = C.doubleDataMut();
+        keel::f64 *d = C.dataMut<keel::f64>();
         if (paletteName == "jet") {
             keel::fill(d, d + 3 * m, 0.0);
             const keel::i32 mi = keel::as<keel::i32>(m);

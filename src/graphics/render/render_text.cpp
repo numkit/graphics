@@ -11,6 +11,7 @@
 #include <keel/smart_ptr.h>
 #include <keel/sync.h>
 #include <keel/utf8.h>
+#include <keel/array.h>
 
 namespace numkit::figrender {
 

@@ -23,7 +23,7 @@ Value makeP2Vec(const keel::f64 *vals, keel::usize n, keel::Allocator *mr)
 {
     Value out = Value::matrix(1, n, ValueType::DOUBLE, mr);
     for (keel::usize i = 0; i < n; ++i)
-        out.doubleDataMut()[i] = vals[i];
+        out.dataMut<keel::f64>()[i] = vals[i];
     return out;
 }
 
@@ -60,7 +60,7 @@ Value makeDefaultColorOrder(keel::Allocator *mr)
         {0.819, 0.015, 0.545},
     };
     Value out = Value::matrix(7, 3, ValueType::DOUBLE, mr);
-    keel::f64 *d = out.doubleDataMut();
+    keel::f64 *d = out.dataMut<keel::f64>();
     for (keel::usize r = 0; r < 7; ++r)
         for (keel::usize c = 0; c < 3; ++c)
             d[r + c * 7] = kC[r][c];
@@ -683,8 +683,8 @@ Value makeDefaultLayoutStruct(keel::Allocator *mr)
     Value lo = structs::create(mr);
     structs::setField(lo, 0, "Tile", Value::scalar(1.0, mr));
     Value sp = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    sp.doubleDataMut()[0] = 1.0;
-    sp.doubleDataMut()[1] = 1.0;
+    sp.dataMut<keel::f64>()[0] = 1.0;
+    sp.dataMut<keel::f64>()[1] = 1.0;
     structs::setField(lo, 0, "TileSpan", keel::move(sp));
     return lo;
 }

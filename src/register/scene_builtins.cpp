@@ -30,6 +30,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -44,8 +45,8 @@ bool valuesEqualForFind(const Value &a, const Value &b)
     if (a.isNumeric() && b.isNumeric()) {
         if (a.dims() != b.dims()) return false;
         auto scratch = keel::get_scratch();
-        const auto av = a.viewDouble(scratch);
-        const auto bv = b.viewDouble(scratch);
+        const auto av = numkit::coerce::viewDouble(a, scratch);
+        const auto bv = numkit::coerce::viewDouble(b, scratch);
         for (keel::usize i = 0; i < av.size(); ++i) {
             if (av[i] != bv[i])
                 return false;
@@ -55,7 +56,7 @@ bool valuesEqualForFind(const Value &a, const Value &b)
     if (a.isLogical() && b.isLogical()) {
         if (a.dims() != b.dims()) return false;
         for (keel::usize i = 0; i < a.numel(); ++i) {
-            if (a.logicalData()[i] != b.logicalData()[i])
+            if (a.logicalSpan().data()[i] != b.logicalSpan().data()[i])
                 return false;
         }
         return true;
@@ -196,7 +197,7 @@ void sceneEqOp(Value &, keel::ArrayRef<Value> args, keel::usize,
     const keel::usize n = (na == 1) ? nb : na;
     const Dims dims = (na == 1) ? b.dims() : a.dims();
     Value res = Value::matrix(dims.rows(), dims.cols(), ValueType::LOGICAL, mr);
-    keel::u8 *dst = res.logicalDataMut();
+    keel::u8 *dst = res.logicalSpanMut().data();
     for (keel::usize i = 0; i < n; ++i) {
         keel::i32 ida = -1, idb = -1;
         bool sca = false, scb = false;
@@ -212,7 +213,7 @@ void sceneNeOp(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
 {
     sceneEqOp(self, args, nargout, outs, ctx);
     if (outs[0].isLogical()) {
-        keel::u8 *p = outs[0].logicalDataMut();
+        keel::u8 *p = outs[0].logicalSpanMut().data();
         for (keel::usize i = 0; i < outs[0].numel(); ++i)
             p[i] = p[i] ? 0u : 1u;
     }
@@ -238,7 +239,7 @@ keel::String sceneDispText(Engine &engine, const Value &self)
         const Value posV = scene.getProperty(id, "Position");
         const Value visV = scene.getProperty(id, "Visible");
         keel::ArenaTemp scratch = keel::get_scratch(engine.allocator());
-        const keel::ArrayRef<keel::f64> pos = posV.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> pos = numkit::coerce::viewDouble(posV, scratch);
         keel::String numStr = numV.isEmpty() ? keel::String::from("[]")
                                              : keel::format("{}", keel::as<keel::i32>(numV.toScalar()));
         return keel::format(
@@ -255,7 +256,7 @@ keel::String sceneDispText(Engine &engine, const Value &self)
     if (n->classId == ClassId::Root) {
         const Value szV = scene.getProperty(id, "ScreenSize");
         keel::ArenaTemp scratch = keel::get_scratch(engine.allocator());
-        const keel::ArrayRef<keel::f64> sz = szV.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> sz = numkit::coerce::viewDouble(szV, scratch);
         return keel::format(
             "  Graphics Root with properties:\n\n"
             "      CurrentFigure: [{}]\n"
@@ -277,8 +278,8 @@ keel::String sceneDispText(Engine &engine, const Value &self)
         const Value xl = scene.getProperty(id, "XLim");
         const Value yl = scene.getProperty(id, "YLim");
         keel::ArenaTemp scratch = keel::get_scratch(engine.allocator());
-        const keel::ArrayRef<keel::f64> xv = xl.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> yv = yl.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xv = numkit::coerce::viewDouble(xl, scratch);
+        const keel::ArrayRef<keel::f64> yv = numkit::coerce::viewDouble(yl, scratch);
         return keel::format(
             "  Axes with properties:\n\n"
             "             XLim: [{:.4g} {:.4g}]\n"
@@ -383,8 +384,8 @@ void registerOneSceneClass(Engine &engine, ClassId cid)
             const NodeId id = scene.createChartNode(cid, kInvalidNodeId, cid != ClassId::TextBox);
             if (cid == ClassId::Line) {
                 Value def = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-                def.doubleDataMut()[0] = 0.0;
-                def.doubleDataMut()[1] = 1.0;
+                def.dataMut<keel::f64>()[0] = 0.0;
+                def.dataMut<keel::f64>()[1] = 1.0;
                 if (GraphicsNode *ln = scene.findNode(id)) {
                     ln->props.put(keel::String::from("XData", mr), def);
                     ln->props.put(keel::String::from("YData", mr), def);
@@ -468,7 +469,7 @@ void scene_gobjects(keel::ArrayRef<Value> args, keel::usize,
             r = c = keel::as<keel::usize>(keel::max(0.0, args[0].toScalar()));
         } else if (args[0].numel() >= 1) {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> dv = args[0].viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> dv = numkit::coerce::viewDouble(args[0], scratch);
             r = keel::as<keel::usize>(keel::max(0.0, dv[0]));
             c = (dv.size() >= 2) ? keel::as<keel::usize>(keel::max(0.0, dv[1])) : r;
         }
@@ -476,10 +477,10 @@ void scene_gobjects(keel::ArrayRef<Value> args, keel::usize,
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::f64 rVal = (!args[0].isComplex() && args[0].numel() == 1)
                                    ? args[0].toScalar()
-                                   : (args[0].numel() >= 1 ? args[0].viewDouble(scratch)[0] : 0.0);
+                                   : (args[0].numel() >= 1 ? numkit::coerce::viewDouble(args[0], scratch)[0] : 0.0);
         const keel::f64 cVal = (!args[1].isComplex() && args[1].numel() == 1)
                                    ? args[1].toScalar()
-                                   : (args[1].numel() >= 1 ? args[1].viewDouble(scratch)[0] : 0.0);
+                                   : (args[1].numel() >= 1 ? numkit::coerce::viewDouble(args[1], scratch)[0] : 0.0);
         r = keel::as<keel::usize>(keel::max(0.0, rVal));
         c = keel::as<keel::usize>(keel::max(0.0, cVal));
     }
@@ -519,7 +520,7 @@ void scene_clf(keel::ArrayRef<Value> args, keel::usize nargout,
                 figNum = args[idx].toScalar();
             } else {
                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                figNum = args[idx].viewDouble(scratch)[0];
+                figNum = numkit::coerce::viewDouble(args[idx], scratch)[0];
             }
             targetFig = scene.findFigureByNumber(keel::as<keel::i32>(figNum));
             ++idx;
@@ -593,7 +594,7 @@ void scene_close(keel::ArrayRef<Value> args, keel::usize nargout,
 
     if (args[0].isNumeric()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> nums = args[0].viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> nums = numkit::coerce::viewDouble(args[0], scratch);
         for (keel::usize k = 0; k < nums.size(); ++k) {
             const keel::i32 num = keel::as<keel::i32>(nums[k]);
             const NodeId fid = scene.findFigureByNumber(num);
@@ -919,7 +920,7 @@ bool trySceneIsValid(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, 
         return false;
     const auto &scene = numkit::gfx::scene(coreEngine(ctx));
     Value res = Value::matrix(args[0].dims().rows(), args[0].dims().cols(), ValueType::LOGICAL, mr);
-    keel::u8 *dst = res.logicalDataMut();
+    keel::u8 *dst = res.logicalSpanMut().data();
     for (keel::usize i = 0; i < n; ++i) {
         keel::i32 id = -1;
         bool inSc = false;
@@ -950,7 +951,7 @@ bool trySceneIsGraphics(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> out
     const keel::String wantType = checkType ? args[1].toString() : keel::String{};
     const keel::usize n = numkit::objects::count(args[0]);
     Value res = Value::matrix(args[0].dims().rows(), args[0].dims().cols(), ValueType::LOGICAL, mr);
-    keel::u8 *dst = res.logicalDataMut();
+    keel::u8 *dst = res.logicalSpanMut().data();
     for (keel::usize i = 0; i < n; ++i) {
         keel::i32 id = -1;
         bool inSc = false;

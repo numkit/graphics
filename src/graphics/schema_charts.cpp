@@ -20,7 +20,7 @@ Value makeP3Vec(const keel::f64 *vals, keel::usize n, keel::Allocator *mr)
 {
     Value out = Value::matrix(1, n, ValueType::DOUBLE, mr);
     for (keel::usize i = 0; i < n; ++i)
-        out.doubleDataMut()[i] = vals[i];
+        out.dataMut<keel::f64>()[i] = vals[i];
     return out;
 }
 

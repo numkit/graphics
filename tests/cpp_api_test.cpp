@@ -4,6 +4,7 @@
 
 #include <keel/core.h>
 #include <keel/string.h>
+#include <keel/array.h>
 #include <numkit/graphics.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/subscripts.hpp>
@@ -18,7 +19,7 @@ namespace {
 Value makeRowVec(keel::Allocator *mr, std::initializer_list<double> vals)
 {
     Value v = Value::matrix(1u, vals.size(), ValueType::DOUBLE, mr);
-    double *dst = v.doubleDataMut();
+    double *dst = v.dataMut<keel::f64>();
     keel::usize i = 0u;
     for (double x : vals) dst[i++] = x;
     return v;

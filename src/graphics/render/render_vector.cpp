@@ -9,6 +9,7 @@
 #include <keel/format.h>
 #include <keel/math.h>
 #include <keel/number.h>
+#include <keel/array.h>
 
 namespace numkit::figrender {
 
