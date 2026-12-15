@@ -16,6 +16,7 @@
 #include <numkit/graphics/figure_render.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/cell_ops.hpp>
 #include "layout_metrics.hpp"
 
 namespace numkit::gfx {
@@ -42,9 +43,9 @@ void buildNiceTicks(keel::f64 lo, keel::f64 hi, bool isLog,
     for (keel::usize i = 0; i < tv.size(); ++i)
         ticksOut.doubleDataMut()[i] = tv[i];
 
-    labelsOut = Value::cell(tv.size(), 1, mr);
+    labelsOut = cells::create(tv.size(), 1, mr);
     for (keel::usize i = 0; i < tv.size(); ++i)
-        labelsOut.cellAt(i) = Value::fromString(keel::format("{:.6g}", tv[i]), mr);
+        cells::atMut(labelsOut, i) = Value::fromString(keel::format("{:.6g}", tv[i]), mr);
 }
 
 Value makeVec4Local(keel::f64 a, keel::f64 b, keel::f64 c, keel::f64 d, keel::Allocator *mr)
@@ -139,7 +140,7 @@ keel::f64 measureTickLabelsMaxWidthPx(const GraphicsScene &scene,
         if (lv.isCell() && lv.numel() > 0) {
             const keel::usize n = keel::min<keel::usize>(lv.numel(), 32u);
             for (keel::usize k = 0; k < n; ++k)
-                best = keel::max(best, measureRaw(lv.cellAt(k).toString()));
+                best = keel::max(best, measureRaw(cells::at(lv, k).toString()));
             return keel::clamp(best, 0.0, 140.0);
         }
         if (lv.isText()) {
@@ -238,7 +239,7 @@ keel::f64 measureRightXTickOverhangPx(const GraphicsScene &scene,
         if (xRev)
             u = 1.0 - u;
         keel::String lab = (lv.isCell() && k < lv.numel())
-                               ? lv.cellAt(k).toString()
+                               ? cells::at(lv, k).toString()
                                : numkit::figrender::tickLabel(v);
         const keel::f64 over = layout::tickLabelRightOverhangPx(
             lab, u, estTileW, fi.px, fi.bold, fi.italic, fi.family, rot);
@@ -349,7 +350,7 @@ OutsideLegendMeasurement measureOutsideLegend(const GraphicsScene &scene,
     const Value strV = scene.getProperty(ax->legendId, "String", res);
     if (strV.isCell() && strV.numel() > 0) {
         for (keel::usize k = 0; k < strV.numel(); ++k)
-            addEntry(strV.cellAt(k).toString());
+            addEntry(cells::at(strV, k).toString());
     } else if (strV.isText()) {
         const keel::String s = strV.toString();
         if (!s.empty())
@@ -1454,9 +1455,9 @@ void GraphicsScene::refreshAutoLegendString(NodeId axId, keel::Allocator *mr)
         ++autoIdx;
         names.push_back(keel::move(dn));
     }
-    Value c = Value::cell(1, names.size(), mr_);
+    Value c = cells::create(1, names.size(), mr_);
     for (keel::usize i = 0; i < names.size(); ++i)
-        c.cellAt(i) = Value::fromString(names[i], mr_);
+        cells::atMut(c, i) = Value::fromString(names[i], mr_);
     lg->props.put(keel::String::from("String", mr_), keel::move(c));
 }
 
@@ -1631,9 +1632,9 @@ NodeId GraphicsScene::createOrUpdateLegend(NodeId axId, keel::ArrayRef<keel::Str
     if (!labels.empty()) {
         if (GraphicsNode *ln = findNode(lgId))
             ln->legendAutoString = false;
-        Value c = Value::cell(1, labels.size(), mr_);
+        Value c = cells::create(1, labels.size(), mr_);
         for (keel::usize i = 0; i < labels.size(); ++i)
-            c.cellAt(i) = Value::fromString(labels[i], mr_);
+            cells::atMut(c, i) = Value::fromString(labels[i], mr_);
         setProperty(lgId, "String", keel::move(c), mr_);
         // Mirror legend labels onto the axes's chart children's DisplayName in creation order.
         if (const GraphicsNode *axCur = findNode(axId)) {

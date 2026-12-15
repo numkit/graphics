@@ -17,6 +17,7 @@
 #include <numkit/graphics/library.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -288,9 +289,9 @@ void builtin_listfonts(keel::ArrayRef<Value> args, keel::usize,
             }
         }
     }
-    Value c = Value::cell(fonts.size(), 1, mr);
+    Value c = cells::create(fonts.size(), 1, mr);
     for (keel::usize i = 0; i < fonts.size(); ++i)
-        c.cellAt(i) = Value::fromString(fonts[i], mr);
+        cells::atMut(c, i) = Value::fromString(fonts[i], mr);
     outs[0] = keel::move(c);
 }
 

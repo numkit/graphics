@@ -15,6 +15,7 @@
 #include <numkit/graphics/figure_render_state.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include "layout_metrics.hpp"
+#include <numkit/value/cell_ops.hpp>
 
 namespace numkit::gfx {
 
@@ -80,7 +81,7 @@ keel::Array<keel::String> extractStringList(const Value &v)
     if (v.isCell()) {
         out.reserve(v.numel());
         for (keel::usize i = 0; i < v.numel(); ++i)
-            out.push_back(v.cellAt(i).toString());
+            out.push_back(cells::at(v, i).toString());
     } else if (v.isText()) {
         out.push_back(v.toString());
     }

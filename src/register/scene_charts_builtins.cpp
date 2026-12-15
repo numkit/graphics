@@ -30,6 +30,8 @@
 #include <numkit/value/subscripts.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -2062,7 +2064,7 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
                 explode[i] = ev[i] != 0.0 ? 0.1 : 0.0;
         } else if (args[idx].isCell()) {
             for (keel::usize i = 0; i < args[idx].numel(); ++i)
-                customLabels.push_back(args[idx].cellAt(i).toString());
+                customLabels.push_back(numkit::cells::at(args[idx], i).toString());
         } else if (args[idx].isString()) {
             for (keel::usize i = 0; i < args[idx].numel(); ++i)
                 customLabels.push_back(elemAt(args[idx], i).toString());
@@ -3326,8 +3328,8 @@ void scene_gscatter(keel::ArrayRef<Value> args, keel::usize nargout,
             const keel::usize giPos = (i < G.numel()) ? i : (G.numel() - 1);
             keel::String key(mr);
             keel::f64 nv = 0.0;
-            if (G.isCell()) key = G.cellAt(giPos).toString();
-            else if (G.isString()) key = G.stringElem(giPos, mr);
+            if (G.isCell()) key = numkit::cells::at(G, giPos).toString();
+            else if (G.isString()) key = numkit::strings::elem(G, giPos, mr);
             else { nv = gvData[giPos]; key = keel::format("{:.6g}", nv); }
             keel::usize found = groupKeys.size();
             for (keel::usize j = 0; j < groupKeys.size(); ++j) {
@@ -3411,8 +3413,8 @@ void scene_boxplot(keel::ArrayRef<Value> args, keel::usize nargout,
             ? G.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
         for (keel::usize i = 0; i < X.numel(); ++i) {
             keel::String key(mr);
-            if (G.isCell()) key = G.cellAt(i).toString();
-            else if (G.isString()) key = G.stringElem(i, mr);
+            if (G.isCell()) key = numkit::cells::at(G, i).toString();
+            else if (G.isString()) key = numkit::strings::elem(G, i, mr);
             else key = keel::format("{:.6g}", gvData[i]);
             keel::usize gi = labels.size();
             for (keel::usize j = 0; j < labels.size(); ++j) {
@@ -3492,10 +3494,10 @@ void scene_boxplot(keel::ArrayRef<Value> args, keel::usize nargout,
     }
     if (!labels.empty()) {
         Value xtk = Value::matrix(1, labels.size(), ValueType::DOUBLE, mr);
-        Value xtl = Value::cell(1, labels.size(), mr);
+        Value xtl = numkit::cells::create(1, labels.size(), mr);
         for (keel::usize i = 0; i < labels.size(); ++i) {
             xtk.doubleDataMut()[i] = keel::as<keel::f64>(i + 1);
-            xtl.cellAt(i) = Value::fromString(labels[i], mr);
+            numkit::cells::atMut(xtl, i) = Value::fromString(labels[i], mr);
         }
         scene.setProperty(axId, "XTick", keel::move(xtk), mr);
         scene.setProperty(axId, "XTickLabel", keel::move(xtl), mr);

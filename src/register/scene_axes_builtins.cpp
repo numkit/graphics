@@ -26,6 +26,8 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -116,7 +118,7 @@ keel::String joinTextArg(const Value &v, keel::Allocator *mr)
         keel::String out(mr);
         for (keel::usize i = 0; i < v.numel(); ++i) {
             if (i > 0) out.push_back('\n');
-            out.append(v.cellAt(i).toString());
+            out.append(numkit::cells::at(v, i).toString());
         }
         return out;
     }
@@ -666,10 +668,10 @@ void scene_text(keel::ArrayRef<Value> args, keel::usize nargout,
                 return joinTextArg(sVal, mr);
             if (sVal.isCell()) {
                 if (sVal.numel() == 0) return keel::String(mr);
-                return sVal.cellAt(k < sVal.numel() ? k : sVal.numel() - 1).toString();
+                return numkit::cells::at(sVal, k < sVal.numel() ? k : sVal.numel() - 1).toString();
             }
             if (sVal.isString() && sVal.numel() > 1) {
-                return sVal.stringElem(k < sVal.numel() ? k : sVal.numel() - 1, mr);
+                return numkit::strings::elem(sVal, k < sVal.numel() ? k : sVal.numel() - 1, mr);
             }
             if (sVal.isChar() && sVal.dims().rows() > 1) {
                 const keel::usize nr = sVal.dims().rows();
@@ -765,7 +767,7 @@ void scene_legend(keel::ArrayRef<Value> args, keel::usize nargout,
     while (idx < args.size()) {
         if (args[idx].isCell()) {
             for (keel::usize k = 0; k < args[idx].numel(); ++k)
-                labels.push_back(args[idx].cellAt(k).toString());
+                labels.push_back(numkit::cells::at(args[idx], k).toString());
             ++idx;
             nvStart = idx;
             break;

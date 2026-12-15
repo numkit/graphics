@@ -17,6 +17,7 @@
 #include <numkit/graphics/figure_render.hpp>
 #include <numkit/graphics/property_schema.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 namespace numkit::gfx {
 
@@ -694,12 +695,12 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
             return Value::fromString("", mr);
         if (v.isNumeric() && !v.isComplex()) {
             const keel::usize n = v.numel();
-            Value cell = Value::cell(n, 1, mr);
+            Value cell = cells::create(n, 1, mr);
             keel::ArenaTemp scratch = keel::get_scratch(mr);
             const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
             for (keel::usize i = 0; i < n; ++i) {
                 keel::String s = keel::format("{:.6g}", dv[i]);
-                cell.cellAt(i) = Value::fromString(s, mr);
+                cells::atMut(cell, i) = Value::fromString(s, mr);
             }
             return cell;
         }

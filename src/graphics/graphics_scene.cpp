@@ -15,6 +15,7 @@
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 namespace numkit::gfx {
 
@@ -1802,18 +1803,18 @@ Value GraphicsScene::getSettableSpec(NodeId id, keel::StringRef rawProp, bool ha
 
     auto choicesToCell = [&](const PropertySpec &sp) -> Value {
         if (sp.kind == PropKind::OnOff) {
-            Value c = Value::cell(2, 1, res);
-            c.cellAt(0) = Value::fromString("on", res);
-            c.cellAt(1) = Value::fromString("off", res);
+            Value c = cells::create(2, 1, res);
+            cells::atMut(c, 0) = Value::fromString("on", res);
+            cells::atMut(c, 1) = Value::fromString("off", res);
             return c;
         }
         if (sp.enumCount > 0 && sp.enumChoices != nullptr) {
-            Value c = Value::cell(sp.enumCount, 1, res);
+            Value c = cells::create(sp.enumCount, 1, res);
             for (keel::usize i = 0; i < sp.enumCount; ++i)
-                c.cellAt(i) = Value::fromString(sp.enumChoices[i], res);
+                cells::atMut(c, i) = Value::fromString(sp.enumChoices[i], res);
             return c;
         }
-        return Value::cell(0, 1, res);
+        return cells::create(0, 1, res);
     };
 
     if (hasProp) {

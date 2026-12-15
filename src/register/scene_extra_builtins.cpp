@@ -21,6 +21,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -1550,7 +1551,7 @@ void scene_montage(keel::ArrayRef<Value> args, keel::usize nargout,
     const Value &in = args[0];
     if (in.isCell()) {
         for (keel::usize i = 0; i < in.numel(); ++i) {
-            const Value &el = in.cellAt(i);
+            const Value &el = numkit::cells::at(in, i);
             if (el.isText()) {
                 Value outV[1];
                 if (forwardExternal(ctx, "imread", keel::ArrayRef<Value>(&el, 1), 1, keel::MutArrayRef<Value>(outV, 1)))

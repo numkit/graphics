@@ -28,6 +28,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 #include "scene_helpers.hpp"
 
@@ -637,7 +638,7 @@ void scene_ancestor(keel::ArrayRef<Value> args, keel::usize,
         types.push_back(args[1].toString());
     } else if (args[1].isCell()) {
         for (keel::usize i = 0; i < args[1].numel(); ++i)
-            types.push_back(args[1].cellAt(i).toString());
+            types.push_back(numkit::cells::at(args[1], i).toString());
     } else {
         throw Error("ancestor: second argument must be a type name or cell array of type names.",
                     0, 0, "ancestor", "", "numkit:graphics:InvalidArgument");
@@ -725,9 +726,9 @@ bool trySceneGet(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, Call
         }
         if (args[1].isCell()) {
             const keel::usize np = args[1].numel();
-            Value res = Value::cell(1, np, mr);
+            Value res = numkit::cells::create(1, np, mr);
             for (keel::usize j = 0; j < np; ++j)
-                res.cellAt(j) = scene.getProperty(kRootNodeId, args[1].cellAt(j).toString(), mr);
+                numkit::cells::atMut(res, j) = scene.getProperty(kRootNodeId, numkit::cells::at(args[1], j).toString(), mr);
             outs[0] = keel::move(res);
             return true;
         }
@@ -738,7 +739,7 @@ bool trySceneGet(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, Call
     if ((args[0].isNumeric() && args[0].isEmpty())
         || (args[0].isObject() && numkit::objects::count(args[0]) == 0)) {
         outs[0] = (args.size() >= 2 && args[1].isCell())
-                      ? Value::cell(0, args[1].numel(), mr)
+                      ? numkit::cells::create(0, args[1].numel(), mr)
                       : Value::matrix(0, 0, ValueType::DOUBLE, mr);
         return true;
     }
@@ -759,9 +760,9 @@ bool trySceneGet(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, Call
         }
         if (args[1].isCell()) {
             const keel::usize np = args[1].numel();
-            Value res = Value::cell(1, np, mr);
+            Value res = numkit::cells::create(1, np, mr);
             for (keel::usize j = 0; j < np; ++j)
-                res.cellAt(j) = scene.getProperty(id, args[1].cellAt(j).toString(), mr);
+                numkit::cells::atMut(res, j) = scene.getProperty(id, numkit::cells::at(args[1], j).toString(), mr);
             outs[0] = keel::move(res);
             return true;
         }
@@ -776,28 +777,28 @@ bool trySceneGet(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs, Call
     }
     if (args[1].isText()) {
         const keel::String prop = args[1].toString();
-        Value res = Value::cell(nObjs, 1, mr);
+        Value res = numkit::cells::create(nObjs, 1, mr);
         for (keel::usize i = 0; i < nObjs; ++i) {
             keel::i32 id = -1;
             bool inSc = false;
             if (!graphicsHandleAt(args[0], i, id, inSc) || !inSc)
                 throw Error("Invalid or deleted object.", 0, 0, "get", "", "numkit:graphics:InvalidHandle");
-            res.cellAt(i) = scene.getProperty(id, prop, mr);
+            numkit::cells::atMut(res, i) = scene.getProperty(id, prop, mr);
         }
         outs[0] = keel::move(res);
         return true;
     }
     if (args[1].isCell()) {
         const keel::usize np = args[1].numel();
-        Value res = Value::cell(nObjs, np, mr);
+        Value res = numkit::cells::create(nObjs, np, mr);
         for (keel::usize j = 0; j < np; ++j) {
-            const keel::String prop = args[1].cellAt(j).toString();
+            const keel::String prop = numkit::cells::at(args[1], j).toString();
             for (keel::usize i = 0; i < nObjs; ++i) {
                 keel::i32 id = -1;
                 bool inSc = false;
                 if (!graphicsHandleAt(args[0], i, id, inSc) || !inSc)
                     throw Error("Invalid or deleted object.", 0, 0, "get", "", "numkit:graphics:InvalidHandle");
-                res.cellAt(i + j * nObjs) = scene.getProperty(id, prop, mr);
+                numkit::cells::atMut(res, i + j * nObjs) = scene.getProperty(id, prop, mr);
             }
         }
         outs[0] = keel::move(res);
@@ -865,7 +866,7 @@ bool trySceneSet(keel::ArrayRef<Value> args, keel::usize nargout,
             keel::String buf(mr);
             for (keel::usize i = 0; i < spec.numel(); ++i) {
                 buf.append("    ");
-                buf.append(spec.cellAt(i).toString());
+                buf.append(numkit::cells::at(spec, i).toString());
                 buf.push_back('\n');
             }
             coreEngine(ctx).outputText(buf);
@@ -886,9 +887,9 @@ bool trySceneSet(keel::ArrayRef<Value> args, keel::usize nargout,
                         0, 0, "set", "", "numkit:graphics:CellSizeMismatch");
         }
         for (keel::usize j = 0; j < np; ++j) {
-            const keel::String prop = args[1].cellAt(j).toString();
+            const keel::String prop = numkit::cells::at(args[1], j).toString();
             for (keel::usize i = 0; i < nh; ++i)
-                scene.setProperty(targets[i], prop, args[2].cellAt(i + j * vr), mr);
+                scene.setProperty(targets[i], prop, numkit::cells::at(args[2], i + j * vr), mr);
         }
         outs[0] = Value();
         return true;
