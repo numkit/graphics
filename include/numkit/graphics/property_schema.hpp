@@ -87,11 +87,11 @@ inline constexpr keel::u32 PreserveOnReset = 1u << 5;
 } // namespace PropFlag
 
 struct PropertySpec {
-    const char *name;
+    keel::StringRef name;
     PropKind kind;
     keel::u32 flags;
-    const char *pairedMode; // nullptr if none (e.g. "RendererMode" for "Renderer")
-    const char *const *enumChoices;
+    keel::StringRef pairedMode; // empty if none (e.g. "RendererMode" for "Renderer")
+    const keel::StringRef *enumChoices;
     keel::usize enumCount;
     keel::usize vecLen;     // fixed length for DoubleVec (0 if variable)
 
@@ -102,9 +102,9 @@ struct PropertySpec {
 
 struct ClassSchema {
     ClassId id;
-    const char *className;     // e.g. "matlab.ui.Figure"
-    const char *typeName;      // e.g. "figure"
-    const char *defaultPrefix; // e.g. "Figure" (for defaultFigureColor)
+    keel::StringRef className;     // e.g. "matlab.ui.Figure"
+    keel::StringRef typeName;      // e.g. "figure"
+    keel::StringRef defaultPrefix; // e.g. "Figure" (for defaultFigureColor)
     const PropertySpec *props;
     keel::usize propCount;
 
@@ -133,8 +133,7 @@ keel::String parseOnOff(const Value &v, keel::StringRef propName);
 [[nodiscard]] Value parseColorSpec(const Value &v, bool allowNone, bool allowAuto,
                      keel::StringRef propName, keel::Allocator *mr = nullptr);
 keel::String matchEnumChoice(const Value &v,
-                             const char *const *choices,
-                             keel::usize choiceCount,
+                             keel::ArrayRef<keel::StringRef> choices,
                              keel::StringRef propName);
 [[nodiscard]] Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocator *mr = nullptr);
 

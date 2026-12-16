@@ -84,7 +84,7 @@ keel::Array<keel::String> extractStringList(const Value &v)
     return out;
 }
 
-void extractLimitPair(const GraphicsScene &scene, NodeId id, const char *prop,
+void extractLimitPair(const GraphicsScene &scene, NodeId id, keel::StringRef prop,
                       keel::Allocator *mr, bool &hasOut, keel::f64 &loOut, keel::f64 &hiOut)
 {
     if (!scene.hasProperty(id, prop))

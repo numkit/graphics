@@ -383,7 +383,7 @@ void scene_bar3(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleColumn(created.as_ref(), mr) : Value();
 }
 
-void geoForwardScene(const char *target, keel::ArrayRef<Value> args, keel::usize nargout,
+void geoForwardScene(keel::StringRef target, keel::ArrayRef<Value> args, keel::usize nargout,
                      keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();

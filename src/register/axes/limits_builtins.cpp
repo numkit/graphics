@@ -10,7 +10,7 @@ namespace numkit::gfx::detail {
 
 namespace {
 
-void limHelper(const char *limProp, const char *modeProp, const char *methodProp,
+void limHelper(keel::StringRef limProp, keel::StringRef modeProp, keel::StringRef methodProp,
                keel::ArrayRef<Value> args, keel::usize nargout,
                keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
@@ -32,7 +32,7 @@ void limHelper(const char *limProp, const char *modeProp, const char *methodProp
             outs[0] = scene.getProperty(axId, modeProp, mr);
             return;
         }
-        if (methodProp && asciiEqualNoCase(tok, "method")) {
+        if (!methodProp.empty() && asciiEqualNoCase(tok, "method")) {
             outs[0] = scene.getProperty(axId, methodProp, mr);
             return;
         }
@@ -41,8 +41,8 @@ void limHelper(const char *limProp, const char *modeProp, const char *methodProp
             outs[0] = (nargout >= 1) ? scene.getProperty(axId, limProp, mr) : Value();
             return;
         }
-        if (methodProp && (asciiEqualNoCase(tok, "tight") || asciiEqualNoCase(tok, "padded")
-                           || asciiEqualNoCase(tok, "tickaligned"))) {
+        if (!methodProp.empty() && (asciiEqualNoCase(tok, "tight") || asciiEqualNoCase(tok, "padded")
+                                    || asciiEqualNoCase(tok, "tickaligned"))) {
             scene.setProperty(axId, methodProp, args[idx], mr);
             outs[0] = Value();
             return;
@@ -66,7 +66,7 @@ void scene_rlim(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value
 void scene_thetalim(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { limHelper("ThetaLim", "ThetaLimMode", nullptr, a, no, o, c); }
 
-void tickHelper(const char *valProp, const char *modeProp,
+void tickHelper(keel::StringRef valProp, keel::StringRef modeProp,
                 keel::ArrayRef<Value> args, keel::usize,
                 keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
@@ -112,7 +112,7 @@ void scene_yticklabels(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRe
 void scene_zticklabels(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { tickHelper("ZTickLabel", "ZTickLabelMode", a, no, o, c); }
 
-void scaleHelper(const char *prop, keel::ArrayRef<Value> args,
+void scaleHelper(keel::StringRef prop, keel::ArrayRef<Value> args,
                  keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
@@ -163,7 +163,7 @@ void scene_grid(keel::ArrayRef<Value> args, keel::usize,
             scene.setProperty(axId, "ZMinorGrid", nv, mr);
         }
     } else {
-        const char *probeProp = isPolar ? "RGrid" : "XGrid";
+        const keel::StringRef probeProp = isPolar ? "RGrid" : "XGrid";
         const bool cur = asciiEqualNoCase(scene.getProperty(axId, probeProp, mr).toString(), "on");
         const bool wantOn = asciiEqualNoCase(mode, "on") ? true
                           : (asciiEqualNoCase(mode, "off") ? false : !cur);

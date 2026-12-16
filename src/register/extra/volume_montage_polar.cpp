@@ -410,7 +410,7 @@ void scene_polarhistogram(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(lid, mr) : Value();
 }
 
-void polarPropCore(const char *prop, keel::ArrayRef<Value> args, keel::usize nargout,
+void polarPropCore(keel::StringRef prop, keel::ArrayRef<Value> args, keel::usize nargout,
                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));

@@ -14,7 +14,7 @@ namespace numkit::gfx::detail {
 
 namespace {
 
-void labelHelper(const char *slot, keel::ArrayRef<Value> args, keel::usize nargout,
+void labelHelper(keel::StringRef slot, keel::ArrayRef<Value> args, keel::usize nargout,
                  keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));

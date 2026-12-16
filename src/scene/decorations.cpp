@@ -476,12 +476,12 @@ void GraphicsScene::Impl::recomputeAutoTicksForAxis(NodeId axId, char axisChar, 
     if (!ax || ax->classId != ClassId::Axes)
         return;
 
-    const char *limProp = (axisChar == 'x') ? "XLim" : (axisChar == 'y' ? "YLim" : "ZLim");
-    const char *sclProp = (axisChar == 'x') ? "XScale" : (axisChar == 'y' ? "YScale" : "ZScale");
-    const char *tkProp  = (axisChar == 'x') ? "XTick" : (axisChar == 'y' ? "YTick" : "ZTick");
-    const char *tkmProp = (axisChar == 'x') ? "XTickMode" : (axisChar == 'y' ? "YTickMode" : "ZTickMode");
-    const char *tlProp  = (axisChar == 'x') ? "XTickLabel" : (axisChar == 'y' ? "YTickLabel" : "ZTickLabel");
-    const char *tlmProp = (axisChar == 'x') ? "XTickLabelMode" : (axisChar == 'y' ? "YTickLabelMode" : "ZTickLabelMode");
+    const keel::StringRef limProp = (axisChar == 'x') ? "XLim" : (axisChar == 'y' ? "YLim" : "ZLim");
+    const keel::StringRef sclProp = (axisChar == 'x') ? "XScale" : (axisChar == 'y' ? "YScale" : "ZScale");
+    const keel::StringRef tkProp  = (axisChar == 'x') ? "XTick" : (axisChar == 'y' ? "YTick" : "ZTick");
+    const keel::StringRef tkmProp = (axisChar == 'x') ? "XTickMode" : (axisChar == 'y' ? "YTickMode" : "ZTickMode");
+    const keel::StringRef tlProp  = (axisChar == 'x') ? "XTickLabel" : (axisChar == 'y' ? "YTickLabel" : "ZTickLabel");
+    const keel::StringRef tlmProp = (axisChar == 'x') ? "XTickLabelMode" : (axisChar == 'y' ? "YTickLabelMode" : "ZTickLabelMode");
 
     const Value tkm = owner.getProperty(axId, tkmProp, res);
     if (!asciiEqualNoCase(tkm.toString(), "auto"))

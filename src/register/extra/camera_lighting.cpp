@@ -14,7 +14,7 @@ bool forwardExternal(CallContext &ctx, keel::StringRef name, keel::ArrayRef<Valu
     return true;
 }
 
-Value toCallableHandle(const Value &v, CallContext &ctx, const char *varList, keel::Allocator *mr)
+Value toCallableHandle(const Value &v, CallContext &ctx, keel::StringRef varList, keel::Allocator *mr)
 {
     if (v.isFuncHandle()) return v;
     if (v.isObject() && (numkit::objects::classNameRef(v) == "sym" || numkit::objects::classNameRef(v) == "symfun")) {
@@ -93,7 +93,7 @@ void scene_colordef(keel::ArrayRef<Value>, keel::usize nargout,
     }
 }
 
-void dirCore(const char *prop, keel::ArrayRef<Value> args, keel::usize nargout,
+void dirCore(keel::StringRef prop, keel::ArrayRef<Value> args, keel::usize nargout,
              keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
@@ -117,7 +117,7 @@ void scene_ydir(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value
 void scene_colorscale(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { dirCore("ColorScale", a, no, o, c); }
 
-void aspectCore(const char *prop, const char *modeProp, keel::ArrayRef<Value> args,
+void aspectCore(keel::StringRef prop, keel::StringRef modeProp, keel::ArrayRef<Value> args,
                 keel::usize, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
@@ -178,7 +178,7 @@ void scene_ytickformat(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRe
 void scene_ztickformat(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { tickFormatCore('z', a, no, o, c); }
 
-void tickAngleCore(const char *prop, keel::ArrayRef<Value> args, keel::usize,
+void tickAngleCore(keel::StringRef prop, keel::ArrayRef<Value> args, keel::usize,
                    keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
@@ -200,7 +200,7 @@ void scene_xtickangle(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef
 void scene_ytickangle(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { tickAngleCore("YTickLabelRotation", a, no, o, c); }
 
-void camPropCore(const char *prop, const char *modeProp, keel::ArrayRef<Value> args,
+void camPropCore(keel::StringRef prop, keel::StringRef modeProp, keel::ArrayRef<Value> args,
                  keel::usize, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
@@ -214,11 +214,11 @@ void camPropCore(const char *prop, const char *modeProp, keel::ArrayRef<Value> a
     }
     if (args[idx].isText()) {
         const keel::String s = args[idx].toString();
-        if (modeProp && asciiEqualNoCase(s, "mode")) {
+        if (!modeProp.empty() && asciiEqualNoCase(s, "mode")) {
             outs[0] = scene.getProperty(axId, modeProp, mr);
             return;
         }
-        if (modeProp && (asciiEqualNoCase(s, "auto") || asciiEqualNoCase(s, "manual")))
+        if (!modeProp.empty() && (asciiEqualNoCase(s, "auto") || asciiEqualNoCase(s, "manual")))
             scene.setProperty(axId, modeProp, args[idx], mr);
         else
             scene.setProperty(axId, prop, args[idx], mr);

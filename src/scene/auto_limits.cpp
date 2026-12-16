@@ -195,16 +195,16 @@ void GraphicsScene::recomputeAxesAutoLimits(NodeId axId, keel::Allocator *mr)
     keel::f64 plotWPt = 434.0, plotHPt = 342.0;
     impl_->computeAxesPlotBoxPt(axId, plotWPt, plotHPt, res);
 
-    auto applyAxis = [&](char axisChar, const char *limP, const char *modeP,
-                         const char *methP, const char *sclP,
+    auto applyAxis = [&](char axisChar, keel::StringRef limP, keel::StringRef modeP,
+                         keel::StringRef methP, keel::StringRef sclP,
                          keel::f64 dmin, keel::f64 dmax, bool any) {
         if (!any)
             return;
         if (!asciiEqualNoCase(getProperty(axId, modeP, res).toString(), "auto"))
             return;
-        const keel::String meth = methP ? getProperty(axId, methP, res).toString()
-                                        : keel::String::from("tight", res);
-        const bool isLog = sclP && asciiEqualNoCase(getProperty(axId, sclP, res).toString(), "log");
+        const keel::String meth = !methP.empty() ? getProperty(axId, methP, res).toString()
+                                               : keel::String::from("tight", res);
+        const bool isLog = !sclP.empty() && asciiEqualNoCase(getProperty(axId, sclP, res).toString(), "log");
         bool isHoriz = (axisChar == 'x');
         keel::f64 axisPt = isHoriz ? plotWPt : plotHPt;
         if (b.isView3D && (axisChar == 'x' || axisChar == 'y' || axisChar == 'z')) {

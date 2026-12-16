@@ -16,6 +16,7 @@
 #include <numkit/graphics/figure_render.hpp>
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
+#include <numkit/sys/bind.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/struct_ops.hpp>
 
@@ -28,11 +29,10 @@ namespace numkit {
 
 namespace {
 
-void evalColormap(const char *cname, keel::ArrayRef<Value> args,
+void evalColormap(keel::StringRef paletteName, keel::ArrayRef<Value> args,
                   keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    const keel::StringRef paletteName(cname);
-    argcheck::checkNargin(args.size(), 0, 1, cname);
+    argcheck::checkNargin(args.size(), 0, 1, paletteName);
     auto *mr = ctx.engine->allocator();
     keel::usize m = 256;
     if (!args.empty() && args[0].isScalar() && !args[0].isText()) {
@@ -281,48 +281,30 @@ void evalColormap(const char *cname, keel::ArrayRef<Value> args,
     if (!outs.empty()) outs[0] = keel::move(C);
 }
 
-template <const char *Palette>
+template <sys::FixedName Palette>
 void export_colormap(keel::ArrayRef<Value> args, keel::usize,
                      keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    evalColormap(Palette, args, outs, ctx);
+    evalColormap(Palette.ref(), args, outs, ctx);
 }
 
-constexpr char kPalParula[]  = "parula";
-constexpr char kPalTurbo[]   = "turbo";
-constexpr char kPalJet[]     = "jet";
-constexpr char kPalHot[]     = "hot";
-constexpr char kPalCool[]    = "cool";
-constexpr char kPalGray[]    = "gray";
-constexpr char kPalBone[]    = "bone";
-constexpr char kPalCopper[]  = "copper";
-constexpr char kPalSpring[]  = "spring";
-constexpr char kPalSummer[]  = "summer";
-constexpr char kPalAutumn[]  = "autumn";
-constexpr char kPalWinter[]  = "winter";
-constexpr char kPalHsv[]     = "hsv";
-constexpr char kPalViridis[] = "viridis";
-constexpr char kPalPink[]    = "pink";
-constexpr char kPalLines[]   = "lines";
-
-
 constexpr BuiltinEntry kColormapFns[] = {
-    {"parula",         &export_colormap<kPalParula>},
-    {"turbo",          &export_colormap<kPalTurbo>},
-    {"jet",            &export_colormap<kPalJet>},
-    {"hot",            &export_colormap<kPalHot>},
-    {"cool",           &export_colormap<kPalCool>},
-    {"gray",           &export_colormap<kPalGray>},
-    {"bone",           &export_colormap<kPalBone>},
-    {"copper",         &export_colormap<kPalCopper>},
-    {"spring",         &export_colormap<kPalSpring>},
-    {"summer",         &export_colormap<kPalSummer>},
-    {"autumn",         &export_colormap<kPalAutumn>},
-    {"winter",         &export_colormap<kPalWinter>},
-    {"hsv",            &export_colormap<kPalHsv>},
-    {"viridis",        &export_colormap<kPalViridis>},
-    {"pink",           &export_colormap<kPalPink>},
-    {"lines",          &export_colormap<kPalLines>},
+    {"parula",         &export_colormap<"parula">},
+    {"turbo",          &export_colormap<"turbo">},
+    {"jet",            &export_colormap<"jet">},
+    {"hot",            &export_colormap<"hot">},
+    {"cool",           &export_colormap<"cool">},
+    {"gray",           &export_colormap<"gray">},
+    {"bone",           &export_colormap<"bone">},
+    {"copper",         &export_colormap<"copper">},
+    {"spring",         &export_colormap<"spring">},
+    {"summer",         &export_colormap<"summer">},
+    {"autumn",         &export_colormap<"autumn">},
+    {"winter",         &export_colormap<"winter">},
+    {"hsv",            &export_colormap<"hsv">},
+    {"viridis",        &export_colormap<"viridis">},
+    {"pink",           &export_colormap<"pink">},
+    {"lines",          &export_colormap<"lines">},
 };
 
 } // anonymous namespace

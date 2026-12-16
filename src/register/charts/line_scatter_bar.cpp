@@ -13,7 +13,7 @@ namespace {
 
 void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
               keel::MutArrayRef<Value> outs, CallContext &ctx,
-              const char *xScale, const char *yScale, bool clearOnReplace)
+              keel::StringRef xScale, keel::StringRef yScale, bool clearOnReplace)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -161,8 +161,8 @@ void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
         applyNameValuePairsToAll(scene, created.as_ref(), args, nvStart, mr);
 
     if (!wasHoldOn) {
-        if (xScale) scene.setProperty(axId, "XScale", Value::fromString(xScale, mr), mr);
-        if (yScale) scene.setProperty(axId, "YScale", Value::fromString(yScale, mr), mr);
+        if (!xScale.empty()) scene.setProperty(axId, "XScale", Value::fromString(xScale, mr), mr);
+        if (!yScale.empty()) scene.setProperty(axId, "YScale", Value::fromString(yScale, mr), mr);
     }
     scene.recomputeAxesAutoLimits(axId, mr);
 

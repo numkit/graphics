@@ -9,6 +9,7 @@
 #include <keel/format.h>
 #include <keel/math.h>
 #include <keel/number.h>
+#include <keel/ref.h>
 #include <keel/array.h>
 
 namespace numkit::figrender {
@@ -69,17 +70,17 @@ void appendFixed(keel::String &dst, keel::f64 v)
     dst.append(keel::format_f64_fixed_to(keel::is_finite(v) ? v : 0.0, 6, b));
 }
 
-const char *svgDashArray(RenderLineStyle ls) noexcept
+keel::StringRef svgDashArray(RenderLineStyle ls) noexcept
 {
     switch (ls) {
     case RenderLineStyle::Dashed:  return "10 6";
     case RenderLineStyle::Dotted:  return "2 4";
     case RenderLineStyle::DashDot: return "10 4 2 4";
-    default:                       return nullptr;
+    default:                       return {};
     }
 }
 
-const char *psDashSpec(RenderLineStyle ls) noexcept
+keel::StringRef psDashSpec(RenderLineStyle ls) noexcept
 {
     switch (ls) {
     case RenderLineStyle::Dashed:  return "[9 5] 0 setdash";
@@ -89,7 +90,7 @@ const char *psDashSpec(RenderLineStyle ls) noexcept
     }
 }
 
-const char *pdfDashSpec(RenderLineStyle ls) noexcept
+keel::StringRef pdfDashSpec(RenderLineStyle ls) noexcept
 {
     switch (ls) {
     case RenderLineStyle::Dashed:  return "[9 5] 0 d";
@@ -138,7 +139,7 @@ keel::usize classifyVectorFontFamily(keel::StringRef family) noexcept
     return 0u;
 }
 
-const char *kStandardType1Fonts[12] = {
+inline constexpr keel::StringRef kStandardType1Fonts[12] = {
     "Helvetica",     "Helvetica-Bold",     "Helvetica-Oblique",     "Helvetica-BoldOblique",
     "Times-Roman",   "Times-Bold",         "Times-Italic",          "Times-BoldItalic",
     "Courier",       "Courier-Bold",       "Courier-Oblique",       "Courier-BoldOblique",
@@ -282,7 +283,7 @@ keel::String renderFigureSvg(const FigureState &fig, keel::i32 W, keel::i32 H,
                 s.append("\" fill=\"none\" stroke=\""); s.append(rgbHex(c.color));
                 s.append("\" stroke-width=\""); appendFixed(s, c.width);
                 s.push_back('"');
-                if (const char *da = svgDashArray(c.lineStyle)) {
+                if (const keel::StringRef da = svgDashArray(c.lineStyle); !da.empty()) {
                     s.append(" stroke-dasharray=\"");
                     s.append(da);
                     s.push_back('"');
@@ -329,7 +330,7 @@ keel::String renderFigureEps(const FigureState &fig, keel::i32 W, keel::i32 H)
             s.append(">} false 3 colorimage grestore\n");
         } else if (c.kind == Cmd::Kind::Text) {
             const keel::String escaped = escapePsPdf(c.text);
-            const char *psFont = kStandardType1Fonts[standardFontIndex(c.fontFamily, c.bold, c.italic)];
+            const keel::StringRef psFont = kStandardType1Fonts[standardFontIndex(c.fontFamily, c.bold, c.italic)];
             const keel::f64 deg = (keel::abs(c.rotDeg) > 1e-3) ? c.rotDeg : (c.rot90 ? 90.0 : 0.0);
             if (keel::abs(deg) > 1e-3) {
                 keel::format_into(s, "gsave {:.1f} {:.1f} translate {:.2f} rotate /{} findfont {:.1f} scalefont setfont 0 0 moveto ({}) show grestore\n",

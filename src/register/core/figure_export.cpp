@@ -237,7 +237,7 @@ bool resolveTargetFigure(Engine &engine, const Value &v, ExportArgs &out)
 // target, one filename, format flags ('-dpng', 'png'), '-r###'
 // resolution, and (ignored, accepted) Name-Value pairs.
 ExportArgs parseExportArgs(Engine &engine, keel::ArrayRef<Value> args,
-                            const char *who, bool needTarget, bool defaultCrop = false)
+                           keel::StringRef who, bool needTarget, bool defaultCrop = false)
 {
     ExportArgs out;
     out.cropToContent = defaultCrop;
@@ -345,7 +345,7 @@ ExportArgs parseExportArgs(Engine &engine, keel::ArrayRef<Value> args,
     return out;
 }
 
-void runExport(Engine &engine, const ExportArgs &ea, const char *who)
+void runExport(Engine &engine, const ExportArgs &ea, keel::StringRef who)
 {
     const FigureState *targetFig = ea.resolvedFigure();
     if (!targetFig)

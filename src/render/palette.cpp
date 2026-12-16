@@ -15,8 +15,8 @@ namespace numkit::figrender {
 namespace {
 
 struct NamedPaletteHex {
-    const char *name;
-    const char *hex;
+    keel::StringRef name;
+    keel::StringRef hex;
 };
 
 constexpr NamedPaletteHex kNamedPaletteHex[] = {
@@ -51,8 +51,8 @@ const keel::u8 *namedPalette(keel::StringRef name, keel::i32 &n)
             return 0u;
         };
         for (keel::usize idx = 0; idx < kNumPalettes; ++idx) {
-            const char *hex = kNamedPaletteHex[idx].hex;
-            const keel::usize len = keel::StringRef(hex).size();
+            const keel::StringRef hex = kNamedPaletteHex[idx].hex;
+            const keel::usize len = hex.size();
             for (keel::usize i = 0, outIdx = 0; i + 1 < len && outIdx < 256 * 3; i += 2, ++outIdx)
                 t[idx][outIdx] = keel::as<keel::u8>((hexNibble(hex[i]) << 4) | hexNibble(hex[i + 1]));
         }

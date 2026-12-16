@@ -553,7 +553,7 @@ Value GraphicsScene::makeHandleValue(NodeId id, keel::Allocator *mr) const
     if (!n) {
         // Deleted handle preserves class name if known, or GraphicsPlaceholder.
         const GraphicsNode *dead = impl_->nodes_.get(id);
-        const char *cls = dead ? schemaFor(dead->classId).className : detail::kPlaceholderClass;
+        const keel::StringRef cls = dead ? schemaFor(dead->classId).className : detail::kPlaceholderClass;
         return detail::makeHandleWithScene(cls, id, 0, true, res);
     }
     const ClassSchema &s = schemaFor(n->classId);
@@ -570,13 +570,13 @@ Value GraphicsScene::makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocato
         return makeHandleValue(ids[0], res);
 
     // Determine common class name (homogeneous if all match, else matlab.graphics.Graphics).
-    const char *commonCls = nullptr;
+    keel::StringRef commonCls;
     for (NodeId id : ids) {
         const GraphicsNode *n = impl_->findNode(id);
-        const char *c = n ? schemaFor(n->classId).className : detail::kPlaceholderClass;
-        if (!commonCls)
+        const keel::StringRef c = n ? schemaFor(n->classId).className : detail::kPlaceholderClass;
+        if (commonCls.empty())
             commonCls = c;
-        else if (keel::StringRef(commonCls) != c)
+        else if (commonCls != c)
             commonCls = "matlab.graphics.Graphics";
     }
 
@@ -584,7 +584,7 @@ Value GraphicsScene::makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocato
     states.reserve(ids.size());
     for (NodeId id : ids) {
         const GraphicsNode *n = impl_->findNode(id);
-        const char *cls = n ? schemaFor(n->classId).className : detail::kPlaceholderClass;
+        const keel::StringRef cls = n ? schemaFor(n->classId).className : detail::kPlaceholderClass;
         auto payload = keel::make_arc_in<GraphicsHandlePayload>(res);
         payload->handleId = id;
         payload->numericValue = (n && n->classId == ClassId::Figure) ? n->figureNumber : 0;
@@ -594,7 +594,7 @@ Value GraphicsScene::makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocato
         st->native = keel::move(payload);
         states.push_back(keel::move(st));
     }
-    return objects::createArray(commonCls ? commonCls : detail::kPlaceholderClass,
+    return objects::createArray(!commonCls.empty() ? commonCls : detail::kPlaceholderClass,
                               Dims(ids.size(), 1), keel::move(states),
                               /*isHandle=*/true, res);
 }

@@ -8,6 +8,7 @@
 #include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/number.h>
+#include <keel/optional.h>
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
@@ -151,8 +152,7 @@ Value parseColorSpec(const Value &v, bool allowNone, bool allowAuto,
 }
 
 keel::String matchEnumChoice(const Value &v,
-                             const char *const *choices,
-                             keel::usize choiceCount,
+                             keel::ArrayRef<keel::StringRef> choices,
                              keel::StringRef propName)
 {
     if (!v.isText()) {
@@ -162,7 +162,7 @@ keel::String matchEnumChoice(const Value &v,
     keel::String s = v.toString();
     // Legacy short compass aliases for Location (Legend / ColorBar).
     if (propName == "Location") {
-        struct Alias { const char *abbr; const char *full; };
+        struct Alias { keel::StringRef abbr; keel::StringRef full; };
         static constexpr Alias kLocAliases[] = {
             {"n", "north"}, {"s", "south"}, {"e", "east"}, {"w", "west"},
             {"ne", "northeast"}, {"nw", "northwest"}, {"se", "southeast"}, {"sw", "southwest"},
@@ -178,23 +178,23 @@ keel::String matchEnumChoice(const Value &v,
         }
     }
     // 1. Exact case-insensitive match
-    for (keel::usize i = 0; i < choiceCount; ++i) {
-        if (asciiEqualNoCase(choices[i], s))
-            return keel::String::from(choices[i]);
+    for (keel::StringRef choice : choices) {
+        if (asciiEqualNoCase(choice, s))
+            return keel::String::from(choice);
     }
     // 2. Unique prefix match
-    const char *hit = nullptr;
-    for (keel::usize i = 0; i < choiceCount; ++i) {
-        if (asciiStartsWithNoCase(choices[i], s)) {
-            if (hit != nullptr) {
+    keel::Optional<keel::StringRef> hit;
+    for (keel::StringRef choice : choices) {
+        if (asciiStartsWithNoCase(choice, s)) {
+            if (hit.has_value()) {
                 auto msg = keel::format("Property '{}' value '{}' is ambiguous.", propName, s);
                 throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:AmbiguousEnum");
             }
-            hit = choices[i];
+            hit = choice;
         }
     }
-    if (hit)
-        return keel::String::from(hit);
+    if (hit.has_value())
+        return keel::String::from(*hit);
 
     auto msg = keel::format("Invalid value '{}' for enumerated property '{}'.", s, propName);
     throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:InvalidEnum");
@@ -205,7 +205,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
     switch (spec.kind) {
     case PropKind::DoubleScalar: {
         if (v.isText() && spec.enumCount > 0 && spec.enumChoices != nullptr) {
-            keel::String s = matchEnumChoice(v, spec.enumChoices, spec.enumCount, spec.name);
+            keel::String s = matchEnumChoice(v, {spec.enumChoices, spec.enumCount}, spec.name);
             return Value::fromString(s, mr);
         }
         if (!v.isNumeric() || v.isComplex() || v.numel() != 1) {
@@ -277,7 +277,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
         return Value::fromString(s, mr);
     }
     case PropKind::Enum: {
-        keel::String s = matchEnumChoice(v, spec.enumChoices, spec.enumCount, spec.name);
+        keel::String s = matchEnumChoice(v, {spec.enumChoices, spec.enumCount}, spec.name);
         return Value::fromString(s, mr);
     }
     case PropKind::ColorSpec:
@@ -344,7 +344,7 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
 
 bool lookupPaperSizeInches(keel::StringRef paperType, keel::f64 &widthOut, keel::f64 &heightOut) noexcept
 {
-    struct PaperDim { const char *name; keel::f64 w; keel::f64 h; };
+    struct PaperDim { keel::StringRef name; keel::f64 w; keel::f64 h; };
     static constexpr PaperDim kPapers[] = {
         {"usletter", 8.5, 11.0},
         {"uslegal",  8.5, 14.0},

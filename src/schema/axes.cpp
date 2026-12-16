@@ -17,7 +17,7 @@ Value makeP2Ticks6(keel::Allocator *mr)
 
 Value makeP2TickLbl6(keel::Allocator *mr)
 {
-    static constexpr const char *kL[6] = {"0", "0.2", "0.4", "0.6", "0.8", "1"};
+    static constexpr keel::StringRef kL[6] = {"0", "0.2", "0.4", "0.6", "0.8", "1"};
     Value c = cells::create(6, 1, mr);
     for (keel::usize i = 0; i < 6; ++i)
         cells::atMut(c, i) = Value::fromString(kL[i], mr);
@@ -584,7 +584,7 @@ Value factoryDefaultAxes(ClassId cls, keel::StringRef prop, keel::Allocator *mr)
         if (prop == "ThetaColorMode") return Value::fromString("auto", mr);
         if (prop == "ThetaTick") return makeP2ThetaTicks(mr);
         if (prop == "ThetaTickMode") return Value::fromString("auto", mr);
-        if (prop == "ThetaTickLabel") return ([&](){ static constexpr const char *kS[12] = {"0°", "30°", "60°", "90°", "120°", "150°", "180°", "210°", "240°", "270°", "300°", "330°"}; Value c = cells::create(12, 1, mr); for (keel::usize i = 0; i < 12; ++i) cells::atMut(c, i) = Value::fromString(kS[i], mr); return c; })();
+        if (prop == "ThetaTickLabel") return ([&](){ static constexpr keel::StringRef kS[12] = {"0°", "30°", "60°", "90°", "120°", "150°", "180°", "210°", "240°", "270°", "300°", "330°"}; Value c = cells::create(12, 1, mr); for (keel::usize i = 0; i < 12; ++i) cells::atMut(c, i) = Value::fromString(kS[i], mr); return c; })();
         if (prop == "ThetaTickLabelMode") return Value::fromString("auto", mr);
         if (prop == "ThetaMinorTick") return Value::fromString("off", mr);
         if (prop == "RAxisLocation") return Value::scalar(80.0, mr);
@@ -595,7 +595,7 @@ Value factoryDefaultAxes(ClassId cls, keel::StringRef prop, keel::Allocator *mr)
         if (prop == "RTickMode") return Value::fromString("auto", mr);
         if (prop == "RTickLabelRotation") return Value::scalar(0.0, mr);
         if (prop == "RTickLabelRotationMode") return Value::fromString("auto", mr);
-        if (prop == "RTickLabel") return ([&](){ static constexpr const char *kS[6] = {"0", "0.2", "0.4", "0.6", "0.8", "1"}; Value c = cells::create(6, 1, mr); for (keel::usize i = 0; i < 6; ++i) cells::atMut(c, i) = Value::fromString(kS[i], mr); return c; })();
+        if (prop == "RTickLabel") return ([&](){ static constexpr keel::StringRef kS[6] = {"0", "0.2", "0.4", "0.6", "0.8", "1"}; Value c = cells::create(6, 1, mr); for (keel::usize i = 0; i < 6; ++i) cells::atMut(c, i) = Value::fromString(kS[i], mr); return c; })();
         if (prop == "RTickLabelMode") return Value::fromString("auto", mr);
         if (prop == "RMinorTick") return Value::fromString("off", mr);
         if (prop == "LineWidth") return Value::scalar(0.5, mr);

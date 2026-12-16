@@ -66,8 +66,8 @@ inline void builtinNoopRet1(keel::ArrayRef<Value>, keel::usize nargout,
 }
 
 struct SceneBuiltinEntry {
-    const char *sub;
-    const char *name;
+    keel::StringRef sub;
+    keel::StringRef name;
     BuiltinFn fn;
 };
 

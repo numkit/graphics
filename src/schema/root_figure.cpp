@@ -62,51 +62,51 @@ Value factoryDefaultPhase3(ClassId cls, keel::StringRef prop, keel::Allocator *m
 namespace {
 
 template <keel::usize N>
-inline constexpr keel::usize arrayLen(const char *const (&)[N]) noexcept { return N; }
+inline constexpr keel::usize arrayLen(const keel::StringRef (&)[N]) noexcept { return N; }
 
 // ── Shared enum choice tables (verified against reference engine) ───────
 
-inline constexpr const char *const kUnitsChoices[] = {
+inline constexpr keel::StringRef kUnitsChoices[] = {
     "inches", "centimeters", "characters", "normalized", "points", "pixels"
 };
-inline constexpr const char *const kPaperUnitsChoices[] = {
+inline constexpr keel::StringRef kPaperUnitsChoices[] = {
     "inches", "centimeters", "normalized", "points"
 };
-inline constexpr const char *const kHandleVisChoices[] = {
+inline constexpr keel::StringRef kHandleVisChoices[] = {
     "on", "callback", "off"
 };
-inline constexpr const char *const kRendererChoices[] = {
+inline constexpr keel::StringRef kRendererChoices[] = {
     "painters", "opengl"
 };
-inline constexpr const char *const kAutoManualChoices[] = {
+inline constexpr keel::StringRef kAutoManualChoices[] = {
     "auto", "manual"
 };
-inline constexpr const char *const kSelectionTypeChoices[] = {
+inline constexpr keel::StringRef kSelectionTypeChoices[] = {
     "normal", "open", "extend", "alt"
 };
-inline constexpr const char *const kFigNextPlotChoices[] = {
+inline constexpr keel::StringRef kFigNextPlotChoices[] = {
     "new", "add", "replace", "replacechildren"
 };
-inline constexpr const char *const kMenuBarChoices[] = {
+inline constexpr keel::StringRef kMenuBarChoices[] = {
     "none", "figure"
 };
-inline constexpr const char *const kToolBarChoices[] = {
+inline constexpr keel::StringRef kToolBarChoices[] = {
     "none", "auto", "figure"
 };
-inline constexpr const char *const kPointerChoices[] = {
+inline constexpr keel::StringRef kPointerChoices[] = {
     "arrow", "ibeam", "crosshair", "watch", "topl", "topr", "botl", "botr",
     "circle", "cross", "fleur", "custom", "left", "top", "right", "bottom", "hand"
 };
-inline constexpr const char *const kBusyActionChoices[] = {
+inline constexpr keel::StringRef kBusyActionChoices[] = {
     "queue", "cancel"
 };
-inline constexpr const char *const kWindowStyleChoices[] = {
+inline constexpr keel::StringRef kWindowStyleChoices[] = {
     "normal", "modal", "docked", "alwaysontop"
 };
-inline constexpr const char *const kWindowStateChoices[] = {
+inline constexpr keel::StringRef kWindowStateChoices[] = {
     "normal", "maximized", "minimized", "fullscreen"
 };
-inline constexpr const char *const kPaperTypeChoices[] = {
+inline constexpr keel::StringRef kPaperTypeChoices[] = {
     "usletter", "uslegal",
     "A0", "A1", "A2", "A3", "A4", "A5",
     "B0", "B1", "B2", "B3", "B4", "B5",
@@ -114,10 +114,10 @@ inline constexpr const char *const kPaperTypeChoices[] = {
     "arch-A", "arch-B", "arch-C", "arch-D", "arch-E",
     "tabloid", "<custom>"
 };
-inline constexpr const char *const kPaperOrientationChoices[] = {
+inline constexpr keel::StringRef kPaperOrientationChoices[] = {
     "portrait", "landscape", "rotated"
 };
-inline constexpr const char *const kThemeStyleChoices[] = {
+inline constexpr keel::StringRef kThemeStyleChoices[] = {
     "light", "dark"
 };
 
@@ -402,7 +402,7 @@ const ClassSchema *schemaByTypeName(keel::StringRef typeName) noexcept
 {
     for (ClassId cid : kRegisteredSchemaIds) {
         const ClassSchema &s = schemaFor(cid);
-        if (s.typeName[0] != '\0' && asciiEqualNoCase(s.typeName, typeName))
+        if (!s.typeName.empty() && asciiEqualNoCase(s.typeName, typeName))
             return &s;
     }
     return nullptr;
@@ -412,7 +412,7 @@ const ClassSchema *schemaByDefaultPrefix(keel::StringRef prefix) noexcept
 {
     for (ClassId cid : kRegisteredSchemaIds) {
         const ClassSchema &s = schemaFor(cid);
-        if (s.defaultPrefix[0] != '\0' && asciiEqualNoCase(s.defaultPrefix, prefix))
+        if (!s.defaultPrefix.empty() && asciiEqualNoCase(s.defaultPrefix, prefix))
             return &s;
     }
     return nullptr;
@@ -455,7 +455,7 @@ Value makeDefaultPointerShapeCData(keel::Allocator *mr)
 
 Value factoryDefaultValue(ClassId cls, keel::StringRef prop, keel::Allocator *mr)
 {
-    auto str = [&](const char *s) { return Value::fromString(s, mr); };
+    auto str = [&](keel::StringRef s) { return Value::fromString(s, mr); };
 
     if (cls == ClassId::Root) {
         if (prop == "Units")               return str("pixels");

@@ -105,10 +105,10 @@ NodeFontInfo readNodeFontInfo(const GraphicsScene &scene, NodeId id, keel::Alloc
 
 keel::f64 measureTickLabelsMaxWidthPx(const GraphicsScene &scene,
                                       NodeId id,
-                                      const char *lblProp,
-                                      const char *lblModeProp,
-                                      const char *tickProp,
-                                      const char *tickModeProp,
+                                      keel::StringRef lblProp,
+                                      keel::StringRef lblModeProp,
+                                      keel::StringRef tickProp,
+                                      keel::StringRef tickModeProp,
                                       const Value &limVal,
                                       keel::f64 estAxisPt,
                                       bool isHoriz,
@@ -121,9 +121,9 @@ keel::f64 measureTickLabelsMaxWidthPx(const GraphicsScene &scene,
             dec, fi.px, fi.bold, fi.italic, fi.family);
     };
 
-    const bool lblManual = lblModeProp && scene.hasProperty(id, lblModeProp)
+    const bool lblManual = !lblModeProp.empty() && scene.hasProperty(id, lblModeProp)
                            && asciiEqualNoCase(scene.getProperty(id, lblModeProp, res).toString(), "manual");
-    if (lblManual && lblProp && scene.hasProperty(id, lblProp)) {
+    if (lblManual && !lblProp.empty() && scene.hasProperty(id, lblProp)) {
         const Value lv = scene.getProperty(id, lblProp, res);
         keel::f64 best = 0.0;
         if (lv.isCell() && lv.numel() > 0) {
@@ -139,9 +139,9 @@ keel::f64 measureTickLabelsMaxWidthPx(const GraphicsScene &scene,
         }
     }
 
-    const bool tickManual = tickModeProp && scene.hasProperty(id, tickModeProp)
+    const bool tickManual = !tickModeProp.empty() && scene.hasProperty(id, tickModeProp)
                             && asciiEqualNoCase(scene.getProperty(id, tickModeProp, res).toString(), "manual");
-    if (tickManual && tickProp && scene.hasProperty(id, tickProp)) {
+    if (tickManual && !tickProp.empty() && scene.hasProperty(id, tickProp)) {
         const Value tv = scene.getProperty(id, tickProp, res);
         if (tv.isNumeric() && tv.numel() > 0) {
             keel::ArenaTemp scratch = keel::get_scratch(res);

@@ -315,7 +315,7 @@ Value GraphicsScene::getProperty(NodeId id, keel::StringRef rawProp, keel::Alloc
 
         // When yyaxis right is active, Y-axis scalar properties read from right ruler.
         if (n->yyRightActive && n->yAxisRightId != kInvalidNodeId) {
-            const char *rProp = nullptr;
+            keel::StringRef rProp;
             if (prop == "YLim") rProp = "Limits";
             else if (prop == "YLimMode") rProp = "LimitsMode";
             else if (prop == "YScale") rProp = "Scale";
@@ -328,7 +328,7 @@ Value GraphicsScene::getProperty(NodeId id, keel::StringRef rawProp, keel::Alloc
             else if (prop == "YTickLabelRotation") rProp = "TickLabelRotation";
             else if (prop == "YTickLabelRotationMode") rProp = "TickLabelRotationMode";
             else if (prop == "YMinorTick") rProp = "MinorTick";
-            if (rProp)
+            if (!rProp.empty())
                 return getProperty(n->yAxisRightId, rProp, res);
         }
     }

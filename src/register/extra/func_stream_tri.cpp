@@ -55,7 +55,7 @@ void scene_ezplot(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(lid, mr) : Value();
 }
 
-void fSurfCore(const char *targetBuiltin, keel::ArrayRef<Value> args, keel::usize nargout,
+void fSurfCore(keel::StringRef targetBuiltin, keel::ArrayRef<Value> args, keel::usize nargout,
                keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto *mr = ctx.engine->allocator();

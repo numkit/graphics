@@ -406,7 +406,7 @@ void GraphicsScene::linkAxes(keel::ArrayRef<NodeId> axIds, keel::StringRef mode)
     auto syncUnion = [&](bool isX) {
         keel::f64 lo = keel::Limits<keel::f64>::infinity();
         keel::f64 hi = -keel::Limits<keel::f64>::infinity();
-        const char *prop = isX ? "XLim" : "YLim";
+        const keel::StringRef prop = isX ? "XLim" : "YLim";
         for (NodeId id : grp.axes) {
             const Value lv = getProperty(id, prop, impl_->mr_);
             if (lv.numel() >= 2) {
@@ -447,8 +447,8 @@ void GraphicsScene::Impl::syncAxesToRuler(NodeId axId, char axisChar, keel::Stri
     if (!rn)
         return;
 
-    const char *rProp = nullptr;
-    const char *rMode = nullptr;
+    keel::StringRef rProp;
+    keel::StringRef rMode;
     if (axProp == "XLim" || axProp == "YLim" || axProp == "ZLim") { rProp = "Limits"; rMode = "LimitsMode"; }
     else if (axProp == "XLimMode" || axProp == "YLimMode" || axProp == "ZLimMode") { rProp = "LimitsMode"; }
     else if (axProp == "XScale" || axProp == "YScale" || axProp == "ZScale") { rProp = "Scale"; }
@@ -461,9 +461,9 @@ void GraphicsScene::Impl::syncAxesToRuler(NodeId axId, char axisChar, keel::Stri
     else if (axProp == "XTickLabelRotation" || axProp == "YTickLabelRotation" || axProp == "ZTickLabelRotation") { rProp = "TickLabelRotation"; rMode = "TickLabelRotationMode"; }
     else if (axProp == "XMinorTick" || axProp == "YMinorTick" || axProp == "ZMinorTick") { rProp = "MinorTick"; }
 
-    if (rProp) {
+    if (!rProp.empty()) {
         rn->props.put(keel::String::from(rProp, mr_), val);
-        if (rMode)
+        if (!rMode.empty())
             rn->props.put(keel::String::from(rMode, mr_), Value::fromString("manual", mr ? mr : mr_));
         rn->version = generation_ + 1;
     }
@@ -514,7 +514,7 @@ void GraphicsScene::Impl::syncRulerToAxes(NodeId rulerId, keel::StringRef rulerP
 void GraphicsScene::Impl::propagateLinkedLimits(NodeId srcAxId, bool isX, const Value &limVal, keel::Allocator *mr)
 {
     if (inSyncGuard_) return;
-    const char *prop = isX ? "XLim" : "YLim";
+    const keel::StringRef prop = isX ? "XLim" : "YLim";
     inSyncGuard_ = true;
     for (const auto &grp : linkGroups_) {
         if ((isX && !grp.linkX) || (!isX && !grp.linkY))

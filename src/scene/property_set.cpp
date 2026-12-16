@@ -158,8 +158,8 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
     if (n->classId == ClassId::Figure && prop == "Theme") {
         keel::String styleStr;
         if (val.isText()) {
-            static constexpr const char *const kStyleChoices[] = {"light", "dark"};
-            styleStr = matchEnumChoice(val, kStyleChoices, 2, "Theme");
+            static constexpr keel::StringRef kStyleChoices[] = {"light", "dark"};
+            styleStr = matchEnumChoice(val, kStyleChoices, "Theme");
         } else {
             const NodeId tid = graphicsHandleIdOf(val);
             const GraphicsNode *srcTheme = impl_->findNode(tid);
@@ -239,7 +239,7 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
         n->props.put(keel::String::from(prop, impl_->mr_), validated);
 
         // 5. Paired Mode property automation (e.g. Renderer -> RendererMode = 'manual').
-        if (spec->pairedMode != nullptr) {
+        if (!spec->pairedMode.empty()) {
             n->props.put(keel::String::from(spec->pairedMode, impl_->mr_), Value::fromString("manual", res));
         }
 

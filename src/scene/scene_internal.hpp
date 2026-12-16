@@ -11,7 +11,7 @@
 
 namespace numkit::gfx::detail {
 
-inline constexpr const char *kPlaceholderClass = "matlab.graphics.GraphicsPlaceholder";
+inline constexpr keel::StringRef kPlaceholderClass = "matlab.graphics.GraphicsPlaceholder";
 
 keel::String makeDefaultMapKey(const ClassSchema &target, const PropertySpec &spec);
 Value makeHandleWithScene(keel::StringRef className, NodeId id, keel::i32 numericVal,

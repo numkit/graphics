@@ -8,6 +8,7 @@
 #include <keel/algo.h>
 #include <keel/fs.h>
 #include <keel/memory.h>
+#include <keel/ref.h>
 #include <keel/smart_ptr.h>
 #include <keel/sync.h>
 #include <keel/utf8.h>
@@ -120,10 +121,10 @@ struct PlotFontCache {
         slot.loaded = true;
 
         struct StyleQuad {
-            const char *reg;
-            const char *bold;
-            const char *ital;
-            const char *boldItal;
+            keel::StringRef reg;
+            keel::StringRef bold;
+            keel::StringRef ital;
+            keel::StringRef boldItal;
         };
 
         static const StyleQuad kSans[] = {
@@ -233,9 +234,9 @@ struct PlotFontCache {
             if (!reg)
                 continue;
             slot.styles[0] = reg;
-            if (cands[i].bold)     slot.styles[1] = loadPathLocked(cands[i].bold);
-            if (cands[i].ital)     slot.styles[2] = loadPathLocked(cands[i].ital);
-            if (cands[i].boldItal) slot.styles[3] = loadPathLocked(cands[i].boldItal);
+            if (!cands[i].bold.empty())     slot.styles[1] = loadPathLocked(cands[i].bold);
+            if (!cands[i].ital.empty())     slot.styles[2] = loadPathLocked(cands[i].ital);
+            if (!cands[i].boldItal.empty()) slot.styles[3] = loadPathLocked(cands[i].boldItal);
             break;
         }
     }
@@ -247,14 +248,14 @@ struct PlotFontCache {
         catalogScanned = true;
 
         keel::Array<keel::String> roots;
-        static const char *const kSystemDirs[] = {
+        static constexpr keel::StringRef kSystemDirs[] = {
             "/usr/share/fonts",
             "/usr/local/share/fonts",
             "/System/Library/Fonts",
             "/Library/Fonts",
             "C:/Windows/Fonts",
         };
-        for (const char *d : kSystemDirs) {
+        for (keel::StringRef d : kSystemDirs) {
             if (keel::fs_is_dir(d))
                 roots.push_back(keel::String::from(d));
         }
@@ -488,8 +489,8 @@ keel::String decodeTexToUtf8(keel::StringRef src)
         return keel::String::from(src);
 
     struct TexEntry {
-        const char *name;
-        const char *utf8;
+        keel::StringRef name;
+        keel::StringRef utf8;
     };
     static const TexEntry kTexSymbols[] = {
         {"rightarrow", "\xE2\x86\x92"},

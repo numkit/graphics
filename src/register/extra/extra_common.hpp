@@ -15,7 +15,7 @@ namespace numkit::gfx::detail {
 
 bool forwardExternal(CallContext &ctx, keel::StringRef name, keel::ArrayRef<Value> args,
                      keel::usize nargout, keel::MutArrayRef<Value> outs);
-Value toCallableHandle(const Value &v, CallContext &ctx, const char *varList, keel::Allocator *mr);
+Value toCallableHandle(const Value &v, CallContext &ctx, keel::StringRef varList, keel::Allocator *mr);
 void setView3D(GraphicsScene &scene, NodeId axId, keel::Allocator *mr);
 
 void registerExtraCameraLighting(Engine &engine);
