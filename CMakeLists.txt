@@ -69,7 +69,10 @@ if(NOT TARGET keel::imagefile)
 endif()
 
 file(GLOB_RECURSE NUMKIT_GRAPHICS_SOURCES CONFIGURE_DEPENDS
-    "src/graphics/*.cpp"
+    "src/schema/*.cpp"
+    "src/scene/*.cpp"
+    "src/bridge/*.cpp"
+    "src/render/*.cpp"
     "src/register/*.cpp"
 )
 
@@ -81,8 +84,7 @@ target_include_directories(numkit_graphics
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
     PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/graphics
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/register
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 target_link_libraries(numkit_graphics

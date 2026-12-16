@@ -5,6 +5,7 @@
 #pragma once
 
 #include <keel/core.h>
+#include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/string.h>
 
@@ -88,6 +89,10 @@ inline void registerSceneEntries(Engine &engine, keel::ArrayRef<SceneBuiltinEntr
 
 void applyNameValuePairs(GraphicsScene &scene, NodeId id,
                          keel::ArrayRef<Value> args, keel::usize startIdx,
-                         keel::Allocator *mr);
+                         keel::Allocator *mr, bool skipParent = false);
+
+void applyNameValuePairsToAll(GraphicsScene &scene, keel::ArrayRef<NodeId> ids,
+                              keel::ArrayRef<Value> args, keel::usize startIdx,
+                              keel::Allocator *mr);
 
 } // namespace numkit::gfx::detail
