@@ -5,6 +5,7 @@
 
 #include <numkit/graphics/figure_render.hpp>
 #include <numkit/graphics/figure_render_state.hpp>
+#include <numkit/graphics/figure_render_types.hpp>
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/graphics/library.hpp>

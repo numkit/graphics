@@ -14,8 +14,6 @@
 #include <numkit/value/c_api_bridge.hpp>
 #include <numkit/value/error.hpp>
 
-#include <exception>
-
 namespace numkit::c_abi {
 NUMKIT_ENGINE_API Engine *unwrapEngine(numkit_engine_ctx *ctx) noexcept;
 NUMKIT_ENGINE_API const Engine *unwrapEngineConst(const numkit_engine_ctx *ctx) noexcept;
@@ -52,7 +50,7 @@ int numkit_gfx_node_valid(const numkit_engine_ctx *ctx, int32_t node_id)
 {
     const auto *eng = numkit::c_abi::unwrapEngineConst(ctx);
     if (!eng) return 0;
-    return numkit::gfx::scene(*eng).findNode(node_id) != nullptr ? 1 : 0;
+    return numkit::gfx::scene(*eng).hasNode(node_id) ? 1 : 0;
 }
 
 size_t numkit_gfx_node_class(const numkit_engine_ctx *ctx, int32_t node_id,
@@ -64,12 +62,12 @@ size_t numkit_gfx_node_class(const numkit_engine_ctx *ctx, int32_t node_id,
         return 0;
     }
     try {
-        const auto *n = numkit::gfx::scene(*eng).findNode(node_id);
-        if (!n) {
+        const auto &sc = numkit::gfx::scene(*eng);
+        if (!sc.hasNode(node_id)) {
             if (buf && buf_cap > 0) buf[0] = '\0';
             return 0;
         }
-        const keel::StringRef cn(numkit::gfx::schemaFor(n->classId).className);
+        const keel::StringRef cn(numkit::gfx::schemaFor(sc.classOf(node_id)).className);
         if (!buf || buf_cap == 0) return cn.size();
         const size_t copyN = keel::min<size_t>(cn.size(), buf_cap - 1);
         if (copyN > 0) keel::mem_copy(buf, cn.data(), copyN);
@@ -85,8 +83,7 @@ int32_t numkit_gfx_node_parent(const numkit_engine_ctx *ctx, int32_t node_id)
 {
     const auto *eng = numkit::c_abi::unwrapEngineConst(ctx);
     if (!eng) return numkit::gfx::kInvalidNodeId;
-    const auto *n = numkit::gfx::scene(*eng).findNode(node_id);
-    return n ? n->parentId : numkit::gfx::kInvalidNodeId;
+    return numkit::gfx::scene(*eng).parentOf(node_id);
 }
 
 size_t numkit_gfx_node_children(const numkit_engine_ctx *ctx, int32_t node_id,
@@ -122,7 +119,7 @@ numkit_val *numkit_gfx_get_prop(numkit_engine_ctx *ctx, int32_t node_id,
         numkit::Value v = numkit::gfx::scene(*eng).getProperty(
             node_id, prop_name, eng->allocator());
         return numkit::c_abi::boxValue(keel::move(v));
-    } catch (const std::exception &ex) {
+    } catch (const keel::Exception &ex) {
         numkit::c_abi::setError(err, 1, ex.what());
         return nullptr;
     } catch (...) {
@@ -147,7 +144,7 @@ int numkit_gfx_set_prop(numkit_engine_ctx *ctx, int32_t node_id,
             val ? numkit::c_abi::unboxValue(val) : numkit::Value::Empty,
             eng->allocator());
         return 0;
-    } catch (const std::exception &ex) {
+    } catch (const keel::Exception &ex) {
         numkit::c_abi::setError(err, 1, ex.what());
         return 1;
     } catch (...) {

@@ -13,8 +13,6 @@
 #include <numkit/graphics/figure_render.hpp>
 #include "layout_metrics.hpp"
 
-#include <initializer_list>
-
 namespace numkit::figrender::detail {
 
 inline constexpr RenderRgb kAxisCol(0x26, 0x26, 0x26);
@@ -222,13 +220,34 @@ const keel::font::FontFace *getPlotFontFace(keel::StringRef family, bool bold, b
                                             bool &syntheticBold, bool &syntheticItalic);
 const keel::u8 *font5x7(char c) noexcept;
 
-// ── Display-list primitives (render_display.cpp) ─────────────────────
+// ── Display-list primitives (render_primitives.cpp) ──────────────────
 void addLine(keel::Array<Cmd> &out, keel::ArrayRef<keel::f64> xs,
              keel::ArrayRef<keel::f64> ys, RenderRgb c, keel::f64 w,
              RenderLineStyle ls = RenderLineStyle::Solid);
-void addLine(keel::Array<Cmd> &out, std::initializer_list<keel::f64> xs,
-             std::initializer_list<keel::f64> ys, RenderRgb c, keel::f64 w,
-             RenderLineStyle ls = RenderLineStyle::Solid);
+template <keel::usize N>
+inline void addLine(keel::Array<Cmd> &out, const keel::f64 (&xs)[N],
+                    const keel::f64 (&ys)[N], RenderRgb c, keel::f64 w,
+                    RenderLineStyle ls = RenderLineStyle::Solid)
+{
+    addLine(out, keel::ArrayRef<keel::f64>(xs, N),
+            keel::ArrayRef<keel::f64>(ys, N), c, w, ls);
+}
+inline void addSeg(keel::Array<Cmd> &out, keel::f64 x0, keel::f64 y0,
+                   keel::f64 x1, keel::f64 y1, RenderRgb c, keel::f64 w,
+                   RenderLineStyle ls = RenderLineStyle::Solid)
+{
+    const keel::f64 xs[2] = {x0, x1};
+    const keel::f64 ys[2] = {y0, y1};
+    addLine(out, xs, ys, c, w, ls);
+}
+inline void addRectLine(keel::Array<Cmd> &out, keel::f64 x0, keel::f64 y0,
+                        keel::f64 x1, keel::f64 y1, RenderRgb c, keel::f64 w,
+                        RenderLineStyle ls = RenderLineStyle::Solid)
+{
+    const keel::f64 xs[5] = {x0, x1, x1, x0, x0};
+    const keel::f64 ys[5] = {y0, y0, y1, y1, y0};
+    addLine(out, xs, ys, c, w, ls);
+}
 void addClippedLine(keel::Array<Cmd> &out, keel::ArrayRef<keel::f64> xs,
                     keel::ArrayRef<keel::f64> ys, const Rect &clip, RenderRgb c,
                     keel::f64 w, RenderLineStyle ls);
@@ -237,8 +256,20 @@ void addClippedSeg(keel::Array<Cmd> &out, keel::f64 x0, keel::f64 y0,
                    keel::f64 w, RenderLineStyle ls = RenderLineStyle::Solid);
 void addPoly(keel::Array<Cmd> &out, keel::ArrayRef<keel::f64> xs,
              keel::ArrayRef<keel::f64> ys, RenderRgb c, bool fill);
-void addPoly(keel::Array<Cmd> &out, std::initializer_list<keel::f64> xs,
-             std::initializer_list<keel::f64> ys, RenderRgb c, bool fill);
+template <keel::usize N>
+inline void addPoly(keel::Array<Cmd> &out, const keel::f64 (&xs)[N],
+                    const keel::f64 (&ys)[N], RenderRgb c, bool fill)
+{
+    addPoly(out, keel::ArrayRef<keel::f64>(xs, N),
+            keel::ArrayRef<keel::f64>(ys, N), c, fill);
+}
+inline void addRectPoly(keel::Array<Cmd> &out, keel::f64 x0, keel::f64 y0,
+                        keel::f64 x1, keel::f64 y1, RenderRgb c, bool fill)
+{
+    const keel::f64 xs[4] = {x0, x1, x1, x0};
+    const keel::f64 ys[4] = {y0, y0, y1, y1};
+    addPoly(out, xs, ys, c, fill);
+}
 void addMarker(keel::Array<Cmd> &out, keel::f64 x, keel::f64 y, keel::f64 size,
                RenderRgb edgeColor, keel::StringRef kind, bool hasFill = false,
                RenderRgb fillColor = RenderRgb(0, 0, 0), bool noEdge = false,
@@ -254,6 +285,39 @@ void renderTitleAndSubtitle(const RenderAxes &ax, const Rect &plot,
                             keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
 void renderLegend(const RenderAxes &ax, const Rect &plot,
                   keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+
+
+// ── Ticks, contour, chrome, and annotation helpers ───────────────────
+inline bool validPoint(const PlotTransform &tf, bool rightY, keel::f64 xv, keel::f64 yv) noexcept
+{
+    if (!keel::is_finite(xv) || !keel::is_finite(yv))
+        return false;
+    if (tf.xr.log && !(xv > 0.0))
+        return false;
+    if (tf.yRange(rightY).log && !(yv > 0.0))
+        return false;
+    return true;
+}
+keel::String formatTickSpec(keel::StringRef fmt, keel::f64 v);
+void dataRange(keel::ArrayRef<keel::f64> v, keel::f64 &lo, keel::f64 &hi) noexcept;
+void imageEdges(keel::ArrayRef<keel::f64> v, keel::usize cells,
+                keel::f64 &e0, keel::f64 &e1, keel::f64 &pad) noexcept;
+keel::Array<keel::f64> minorTickPositions(const AxisRange &ar, keel::ArrayRef<keel::f64> major);
+void renderContourDataset(const RenderAxes &ax, const RenderDataset &ds,
+                          const PlotTransform &tf, keel::f64 lw,
+                          keel::Array<Cmd> &out);
+void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSide,
+                    keel::f64 rightXTickOverhangPx,
+                    keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderAxesGrid(const RenderAxes &ax, const PlotTransform &tf,
+                    keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty,
+                    keel::f64 uiScale, keel::Array<Cmd> &out);
+void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
+                      keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty,
+                      bool has3d, keel::f64 uiScale, keel::f64 ptToPx,
+                      keel::Array<Cmd> &out);
+void renderFigureAnnotations(const FigureState &fig, keel::i32 W, keel::i32 H,
+                             keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
 
 // ── Specialized renderers ────────────────────────────────────────────
 void render2dSeries(const RenderAxes &ax, const PlotTransform &tf,

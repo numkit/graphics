@@ -31,8 +31,8 @@ inline bool extractSceneHandle(const Value &v, NodeId &idOut,
 
 inline bool isAxesLike(const GraphicsScene &scene, NodeId id) noexcept
 {
-    const GraphicsNode *n = scene.findNode(id);
-    return n && (n->classId == ClassId::Axes || n->classId == ClassId::PolarAxes);
+    const ClassId cls = scene.classOf(id);
+    return cls == ClassId::Axes || cls == ClassId::PolarAxes;
 }
 
 inline NodeId resolveLeadingAxesOpt(const GraphicsScene &scene,
@@ -85,5 +85,9 @@ inline void registerSceneEntries(Engine &engine, keel::ArrayRef<SceneBuiltinEntr
         engine.registerFunction(ns, e.name, e.fn);
     }
 }
+
+void applyNameValuePairs(GraphicsScene &scene, NodeId id,
+                         keel::ArrayRef<Value> args, keel::usize startIdx,
+                         keel::Allocator *mr);
 
 } // namespace numkit::gfx::detail

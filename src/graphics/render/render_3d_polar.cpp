@@ -90,7 +90,7 @@ void renderPolarAxes(const RenderAxes &ax, const Rect &plot,
             const keel::f64 screenAng = theta0 + (ax.thetaClockwise ? -rad : rad);
             const keel::f64 dx = keel::cos(screenAng);
             const keel::f64 dy = -keel::sin(screenAng);
-            addLine(out, {cx, cx + R * dx}, {cy, cy + R * dy}, kGridCol, gridW);
+            addSeg(out, cx, cy, cx + R * dx, cy + R * dy, kGridCol, gridW);
 
             const keel::f64 lx = cx + labelR * dx;
             const keel::f64 ly = cy + labelR * dy;
@@ -384,7 +384,7 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
         keel::f64 p0x = 0.0, p0y = 0.0, p1x = 0.0, p1y = 0.0;
         projPx(x0, y0, z0, p0x, p0y);
         projPx(x1, y1, z1, p1x, p1y);
-        addLine(out, {p0x, p1x}, {p0y, p1y}, col, w);
+        addSeg(out, p0x, p0y, p1x, p1y, col, w);
     };
 
     // 1. Back-wall grids & subtle back-wall frame edges (behind 3D geometry).
@@ -488,20 +488,21 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
         const RenderRgb fixedEdgeCol = g.ds->hasEdgeColor ? g.ds->edgeColor : defaultSurfEdge;
         for (const auto &q : quads) {
             if (!g.ds->faceNone) {
-                addPoly(out, {q.px[0], q.px[1], q.px[2], q.px[3]},
-                        {q.py[0], q.py[1], q.py[2], q.py[3]}, q.faceCol, true);
+                const keel::f64 qxs[4] = {q.px[0], q.px[1], q.px[2], q.px[3]};
+                const keel::f64 qys[4] = {q.py[0], q.py[1], q.py[2], q.py[3]};
+                addPoly(out, qxs, qys, q.faceCol, true);
             }
             if (!g.ds->edgeNone) {
                 if (g.ds->edgeFlat) {
                     for (keel::i32 e = 0; e < 4; ++e) {
                         const keel::i32 en = (e + 1) & 3;
                         const RenderRgb ec = zColor(0.5 * (q.qz[e] + q.qz[en]));
-                        addLine(out, {q.px[e], q.px[en]}, {q.py[e], q.py[en]}, ec, edgeW);
+                        addSeg(out, q.px[e], q.py[e], q.px[en], q.py[en], ec, edgeW);
                     }
                 } else {
-                    addLine(out, {q.px[0], q.px[1], q.px[2], q.px[3], q.px[0]},
-                            {q.py[0], q.py[1], q.py[2], q.py[3], q.py[0]},
-                            fixedEdgeCol, edgeW);
+                    const keel::f64 exs[5] = {q.px[0], q.px[1], q.px[2], q.px[3], q.px[0]};
+                    const keel::f64 eys[5] = {q.py[0], q.py[1], q.py[2], q.py[3], q.py[0]};
+                    addLine(out, exs, eys, fixedEdgeCol, edgeW);
                 }
             }
         }
@@ -601,7 +602,7 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
             if (v < xlo3 - xEps || v > xhi3 + xEps) continue;
             keel::f64 px = 0.0, py = 0.0;
             projPx(v, by[frontY], bz[backZ], px, py);
-            addLine(out, {px, px + xux * tickLen}, {py, py + xuy * tickLen}, kAxisCol, boxW);
+            addSeg(out, px, py, px + xux * tickLen, py + xuy * tickLen, kAxisCol, boxW);
             const keel::String lab = (k < ax.xTickLabels.size()) ? ax.xTickLabels[k].clone() : tickLabel(v);
             addAlignedText(out, lab, px + xux * (tickLen + tickGap), py + xDy,
                            tickFS, kTextCol, xHa, xVa, false, ax.fontBold, ax.fontName, ax.fontItalic);
@@ -632,7 +633,7 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
             if (v < ylo3 - yEps || v > yhi3 + yEps) continue;
             keel::f64 px = 0.0, py = 0.0;
             projPx(bx[frontX], v, bz[backZ], px, py);
-            addLine(out, {px, px + yux * tickLen}, {py, py + yuy * tickLen}, kAxisCol, boxW);
+            addSeg(out, px, py, px + yux * tickLen, py + yuy * tickLen, kAxisCol, boxW);
             const keel::String lab = (k < ax.yTickLabels.size()) ? ax.yTickLabels[k].clone() : tickLabel(v);
             addAlignedText(out, lab, px + yux * (tickLen + tickGap), py + yDy,
                            tickFS, kTextCol, yHa, yVa, false, ax.fontBold, ax.fontName, ax.fontItalic);
@@ -657,7 +658,7 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
             if (v < zlo3 - zEps || v > zhi3 + zEps) continue;
             keel::f64 px = 0.0, py = 0.0;
             projPx(bx[zCornerX], by[zCornerY], v, px, py);
-            addLine(out, {px, px - tickLen}, {py, py}, kAxisCol, boxW);
+            addSeg(out, px, py, px - tickLen, py, kAxisCol, boxW);
             const keel::String lab = (k < ax.zTickLabels.size()) ? ax.zTickLabels[k].clone() : tickLabel(v);
             const keel::f64 tw = addAlignedText(out, lab, px - tickLen - tickGap, py - 1.5 * uiScale,
                                                 tickFS, kTextCol, RenderHAlign::Right, TextVAlign::Baseline,
