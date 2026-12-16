@@ -8,7 +8,7 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 
-#include <numkit/core/engine.hpp>
+#include <numkit/engine/engine.hpp>
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/value/value.hpp>

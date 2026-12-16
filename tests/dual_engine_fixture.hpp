@@ -13,7 +13,7 @@
 #pragma once
 
 #include <keel/core.h>
-#include <numkit/core/engine.hpp>
+#include <numkit/engine/engine.hpp>
 #include <numkit/bundle/standard_engine.hpp>
 #include <numkit/graphics/library.hpp>
 #include <cmath>

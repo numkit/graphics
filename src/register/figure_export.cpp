@@ -20,9 +20,9 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
-#include <numkit/core/engine.hpp>
+#include <numkit/engine/engine.hpp>
 #include <numkit/value/error.hpp>
-#include <numkit/core/types.hpp>
+#include <numkit/engine/types.hpp>
 #include <keel/imagefile.h>
 #include <numkit/graphics/figure_render_state.hpp>
 #include <numkit/graphics/figure_render.hpp>

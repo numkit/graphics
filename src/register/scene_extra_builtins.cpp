@@ -14,7 +14,7 @@
 #include <keel/static_array.h>
 #include <keel/string.h>
 
-#include <numkit/core/engine.hpp>
+#include <numkit/engine/engine.hpp>
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/math.hpp>

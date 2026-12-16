@@ -20,7 +20,7 @@
 #include <keel/smart_ptr.h>
 #include <keel/string.h>
 
-#include <numkit/core/engine.hpp>
+#include <numkit/engine/engine.hpp>
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/graphics/property_schema.hpp>

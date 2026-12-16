@@ -10,8 +10,8 @@
 #include <keel/string.h>
 #include <keel/array.h>
 
-#include <numkit/core/engine.hpp>
-#include <numkit/core/engine_attachment.hpp>
+#include <numkit/engine/engine.hpp>
+#include <numkit/engine/engine_attachment.hpp>
 #include <numkit/graphics/figure_render.hpp>
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
