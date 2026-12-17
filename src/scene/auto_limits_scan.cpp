@@ -223,8 +223,6 @@ bool GraphicsScene::Impl::scanAxesDataBounds(NodeId axId, GraphicsNode &ax,
     bool hasImage = incremental ? ax.boundsHasImage : false;
     bool hasNonImage = incremental ? ax.boundsHasNonImage : false;
     bool hasNonBarChart = false;
-    bool barCatAxisX = false;
-    bool barCatAxisY = false;
     keel::Array<NodeId> barNodes(res);
     keel::Array<NodeId> areaNodes(res);
     const Value viewV = owner.getProperty(axId, "View", res);
