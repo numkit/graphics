@@ -20,6 +20,71 @@ inline constexpr RenderRgb kGridCol(0xde, 0xde, 0xde);
 inline constexpr RenderRgb kMinorGridCol(0xd4, 0xd4, 0xd4);
 inline constexpr RenderRgb kTextCol(0x18, 0x18, 0x18);
 
+inline bool isDarkRgb(RenderRgb c) noexcept {
+    const keel::f64 lum = 0.2126 * keel::as<keel::f64>(c.r) +
+                          0.7152 * keel::as<keel::f64>(c.g) +
+                          0.0722 * keel::as<keel::f64>(c.b);
+    return lum < 128.0;
+}
+
+inline RenderRgb axisColFor(bool dark) noexcept {
+    return dark ? RenderRgb(214u, 220u, 230u) : kAxisCol;
+}
+
+inline RenderRgb textColFor(bool dark) noexcept {
+    return dark ? RenderRgb(232u, 236u, 242u) : kTextCol;
+}
+
+inline RenderRgb plotBoxBgFor(bool dark) noexcept {
+    return dark ? RenderRgb(26u, 31u, 41u) : RenderRgb(255u, 255u, 255u);
+}
+
+inline RenderRgb legendBgFor(bool dark) noexcept {
+    return dark ? RenderRgb(28u, 33u, 44u) : RenderRgb(255u, 255u, 255u);
+}
+
+inline RenderRgb adaptInkForSurface(RenderRgb c, bool dark) noexcept {
+    if (!dark) return c;
+    const keel::u8 hi = keel::max(keel::max(c.r, c.g), c.b);
+    const keel::u8 lo = keel::min(keel::min(c.r, c.g), c.b);
+    const keel::f64 lum = 0.2126 * keel::as<keel::f64>(c.r) +
+                          0.7152 * keel::as<keel::f64>(c.g) +
+                          0.0722 * keel::as<keel::f64>(c.b);
+    if ((hi - lo) <= 18u && lum < 85.0) {
+        return RenderRgb(232u, 236u, 242u);
+    }
+    return c;
+}
+
+inline RenderRgb blendRgb(RenderRgb fg, RenderRgb bg, keel::f64 alpha) noexcept {
+    const keel::f64 a = keel::clamp(alpha, 0.0, 1.0);
+    const keel::f64 inv = 1.0 - a;
+    auto mix = [a, inv](keel::u8 f, keel::u8 b) noexcept -> keel::u8 {
+        const keel::i64 v = keel::round_i64(keel::as<keel::f64>(f) * a + keel::as<keel::f64>(b) * inv);
+        return keel::as<keel::u8>(keel::clamp<keel::i64>(v, 0, 255));
+    };
+    return RenderRgb(mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b));
+}
+
+inline keel::f64 resolveMajorGridAlphaF(keel::f64 rawAlpha, bool dark) noexcept {
+    const keel::f64 norm = keel::clamp(rawAlpha, 0.04, 0.65) / 0.65;
+    const keel::f64 a = keel::sqrt(norm) * (dark ? 0.56 : 0.62) + (dark ? 0.08 : 0.06);
+    return keel::clamp(a, 0.10, 0.72);
+}
+
+inline RenderRgb majorGridColFor(const RenderAxes &ax, bool dark) noexcept {
+    if (!dark && !ax.hasCustomGridStyle) return kGridCol;
+    const RenderRgb fg = dark ? RenderRgb(215u, 222u, 234u) : RenderRgb(38u, 38u, 38u);
+    return blendRgb(fg, plotBoxBgFor(dark), resolveMajorGridAlphaF(ax.gridAlpha, dark));
+}
+
+inline RenderRgb minorGridColFor(const RenderAxes &ax, bool dark) noexcept {
+    if (!dark && !ax.hasCustomGridStyle) return kMinorGridCol;
+    const RenderRgb fg = dark ? RenderRgb(215u, 222u, 234u) : RenderRgb(38u, 38u, 38u);
+    const keel::f64 a = keel::clamp(resolveMajorGridAlphaF(ax.gridAlpha, dark) * 0.58, 0.06, 0.45);
+    return blendRgb(fg, plotBoxBgFor(dark), a);
+}
+
 struct Rect {
     keel::f64 x0 = 0.0;
     keel::f64 y0 = 0.0;
@@ -280,8 +345,8 @@ keel::f64 addAlignedText(keel::Array<Cmd> &out, keel::StringRef rawText, keel::f
 void renderTextDatasetAtScreenPt(const RenderAxes &ax, const RenderDataset &ds, keel::f64 anchorX,
                                  keel::f64 anchorY, const Rect &clipPlot, keel::f64 ptToPx, keel::Array<Cmd> &out);
 void renderTextDataset(const RenderAxes &ax, const RenderDataset &ds, const PlotTransform &tf, keel::f64 ptToPx, keel::Array<Cmd> &out);
-void renderTitleAndSubtitle(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
-void renderLegend(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderTitleAndSubtitle(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface = false);
+void renderLegend(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface = false);
 
 // ── Ticks, contour, chrome, and annotation helpers ───────────────────
 inline bool validPoint(const PlotTransform &tf, bool rightY, keel::f64 xv, keel::f64 yv) noexcept {
@@ -294,15 +359,15 @@ void dataRange(keel::ArrayRef<keel::f64> v, keel::f64 &lo, keel::f64 &hi) noexce
 void imageEdges(keel::ArrayRef<keel::f64> v, keel::usize cells, keel::f64 &e0, keel::f64 &e1, keel::f64 &pad) noexcept;
 keel::Array<keel::f64> minorTickPositions(const AxisRange &ar, keel::ArrayRef<keel::f64> major);
 void renderContourDataset(const RenderAxes &ax, const RenderDataset &ds, const PlotTransform &tf, keel::f64 lw, keel::Array<Cmd> &out);
-void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSide, keel::f64 rightXTickOverhangPx, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
-void renderAxesGrid(const RenderAxes &ax, const PlotTransform &tf, keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty, keel::f64 uiScale, keel::Array<Cmd> &out);
-void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf, keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty, bool has3d, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSide, keel::f64 rightXTickOverhangPx, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface = false);
+void renderAxesGrid(const RenderAxes &ax, const PlotTransform &tf, keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty, keel::f64 uiScale, keel::Array<Cmd> &out, bool darkSurface = false);
+void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf, keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty, bool has3d, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface = false);
 void renderFigureAnnotations(const FigureState &fig, keel::i32 W, keel::i32 H, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
 
 // ── Specialized renderers ────────────────────────────────────────────
 void render2dSeries(const RenderAxes &ax, const PlotTransform &tf, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
-void renderPolarAxes(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
-void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderPolarAxes(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface = false);
+void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface = false);
 
 // ── Top-level display-list entry point ───────────────────────────────
 keel::Array<Cmd> buildFigureDisplayList(const FigureState &fig, keel::i32 W, keel::i32 H);

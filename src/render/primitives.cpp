@@ -511,8 +511,10 @@ void renderTextDataset(const RenderAxes &ax, const RenderDataset &ds,
 }
 
 void renderTitleAndSubtitle(const RenderAxes &ax, const Rect &plot,
-                            keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out)
+                            keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out,
+                            bool darkSurface)
 {
+    const RenderRgb textCol = textColFor(darkSurface);
     const keel::f64 baseFS = ax.fontSize > 0.0 ? ax.fontSize : 10.0;
     const keel::f64 titlePt = (ax.titleFont.hasCustom && ax.titleFont.sizePt > 0.0)
                                   ? ax.titleFont.sizePt
@@ -534,21 +536,24 @@ void renderTitleAndSubtitle(const RenderAxes &ax, const Rect &plot,
     keel::f64 baseY = plot.y0 - gfx::layout::kAxisTitleGapPx * uiScale;
 
     if (!ax.subtitle.empty()) {
-        addAlignedText(out, ax.subtitle, cx, baseY, subFS, kTextCol,
+        addAlignedText(out, ax.subtitle, cx, baseY, subFS, textCol,
                        RenderHAlign::Center, TextVAlign::Baseline, false, subBold, subFam, subItalic);
         baseY -= fontCapHeightPx(subFS, subBold, subItalic, subFam) + 9.0 * uiScale;
     }
     if (!ax.title.empty()) {
-        addAlignedText(out, ax.title, cx, baseY, titleFS, kTextCol,
+        addAlignedText(out, ax.title, cx, baseY, titleFS, textCol,
                        RenderHAlign::Center, TextVAlign::Baseline, false, titleBold, titleFam, titleItalic);
     }
 }
 
 void renderLegend(const RenderAxes &ax, const Rect &plot,
-                  keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out)
+                  keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out,
+                  bool darkSurface)
 {
     if (ax.legendLabels.empty() || !ax.legendVisible)
         return;
+    const RenderRgb axisCol = axisColFor(darkSurface);
+    const RenderRgb textCol = textColFor(darkSurface);
 
     const keel::f64 baseFS = ax.fontSize > 0.0 ? ax.fontSize : 10.0;
     const keel::f64 lgPt = (ax.legendFont.hasCustom && ax.legendFont.sizePt > 0.0)
@@ -607,9 +612,9 @@ void renderLegend(const RenderAxes &ax, const Rect &plot,
         else if (!hasN && (hasE || hasW)) ly = (plot.y0 + plot.y1 - hLegend) * 0.5;
     }
 
-    addRectPoly(out, lx, ly, lx + wLegend, ly + hLegend, RenderRgb(255u, 255u, 255u), true);
+    addRectPoly(out, lx, ly, lx + wLegend, ly + hLegend, legendBgFor(darkSurface), true);
     if (ax.legendBoxOn) {
-        addRectLine(out, lx, ly, lx + wLegend, ly + hLegend, kAxisCol,
+        addRectLine(out, lx, ly, lx + wLegend, ly + hLegend, axisCol,
                     keel::max(0.75, 0.75 * uiScale));
     }
 
@@ -656,7 +661,7 @@ void renderLegend(const RenderAxes &ax, const Rect &plot,
         tcmd.x = lx + padX + swatchW + gap;
         tcmd.y = ry + lgCapH * 0.36;
         tcmd.fontSize = lgFS;
-        tcmd.color = kTextCol;
+        tcmd.color = textCol;
         tcmd.bold = lgBold;
         tcmd.italic = lgItalic;
         tcmd.fontFamily = keel::String::from(lgFam);

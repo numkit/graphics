@@ -33,6 +33,16 @@ struct RenderAxes {
     bool xGrid = false;
     bool yGrid = false;
     bool zGrid = false;
+    bool xMinorGrid = false;
+    bool yMinorGrid = false;
+    bool zMinorGrid = false;
+    bool thetaGrid = true;
+    bool rGrid = true;
+    bool rReverse = false;
+    bool hasCustomGridStyle = false;
+    RenderLineStyle gridLineStyle = RenderLineStyle::Solid;
+    RenderLineStyle minorGridLineStyle = RenderLineStyle::Dotted;
+    keel::f64 gridAlpha = 0.15;
 
     keel::String title;
     keel::String subtitle;

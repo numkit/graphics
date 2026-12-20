@@ -242,12 +242,12 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
     const keel::f64 axHeightPt = keel::max(1.0, figHeightPx * posH) * (72.0 / 96.0);
 
     const NodeId titleId = scene.decorationId(axId, DecorationSlot::Title);
-    if (titleId != kInvalidNodeId) {
+    if (titleId != kInvalidNodeId && !asciiEqualNoCase(scene.getProperty(titleId, "Visible", mr).toString(), "off")) {
         dst.title = detail::extractMultilineText(scene.getProperty(titleId, "String", mr));
         detail::projectFontStyle(scene, titleId, axHeightPt, dst.titleFont, mr);
     }
     const NodeId subtitleId = scene.decorationId(axId, DecorationSlot::Subtitle);
-    if (subtitleId != kInvalidNodeId) {
+    if (subtitleId != kInvalidNodeId && !asciiEqualNoCase(scene.getProperty(subtitleId, "Visible", mr).toString(), "off")) {
         dst.subtitle = detail::extractMultilineText(scene.getProperty(subtitleId, "String", mr));
         detail::projectFontStyle(scene, subtitleId, axHeightPt, dst.subtitleFont, mr);
     }
@@ -303,6 +303,34 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                 dst.rAxisLocationDeg = rl;
             }
         }
+        dst.thetaGrid = !scene.hasProperty(axId, "ThetaGrid")
+                        || !asciiEqualNoCase(scene.getProperty(axId, "ThetaGrid", mr).toString(), "off");
+        dst.rGrid = !scene.hasProperty(axId, "RGrid")
+                    || !asciiEqualNoCase(scene.getProperty(axId, "RGrid", mr).toString(), "off");
+        dst.rReverse = scene.hasProperty(axId, "RDir")
+                       && asciiEqualNoCase(scene.getProperty(axId, "RDir", mr).toString(), "reverse");
+        dst.xGrid = dst.thetaGrid;
+        dst.yGrid = dst.rGrid;
+        dst.gridMajor = dst.thetaGrid || dst.rGrid;
+        dst.xMinorGrid = scene.hasProperty(axId, "ThetaMinorGrid")
+                           && asciiEqualNoCase(scene.getProperty(axId, "ThetaMinorGrid", mr).toString(), "on");
+        dst.yMinorGrid = scene.hasProperty(axId, "RMinorGrid")
+                           && asciiEqualNoCase(scene.getProperty(axId, "RMinorGrid", mr).toString(), "on");
+        dst.gridMinor = dst.xMinorGrid || dst.yMinorGrid;
+        if (scene.hasProperty(axId, "GridLineStyle")) {
+            dst.gridLineStyle = detail::parseLineStyleStr(scene.getProperty(axId, "GridLineStyle", mr).toString());
+        }
+        if (scene.hasProperty(axId, "MinorGridLineStyle")) {
+            dst.minorGridLineStyle = detail::parseLineStyleStr(scene.getProperty(axId, "MinorGridLineStyle", mr).toString());
+        }
+        if (scene.hasProperty(axId, "GridAlpha")) {
+            const keel::f64 ga = scene.getProperty(axId, "GridAlpha", mr).toScalar();
+            if (keel::is_finite(ga)) dst.gridAlpha = keel::clamp(ga, 0.0, 1.0);
+        }
+        dst.hasCustomGridStyle =
+            (scene.peekExplicitProperty(axId, "GridAlpha") != nullptr) ||
+            (scene.peekExplicitProperty(axId, "GridLineStyle") != nullptr) ||
+            (scene.peekExplicitProperty(axId, "MinorGridLineStyle") != nullptr);
     } else {
         const NodeId xLabelId = scene.decorationId(axId, DecorationSlot::XLabel);
         const NodeId yLabelId = scene.decorationId(axId, DecorationSlot::YLabel);
@@ -313,17 +341,19 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
         const NodeId yAxisRightId = scene.rulerId(axId, 'Y');
         const AxesBoundsFlags bFlags = scene.axesBoundsFlags(axId);
 
-        if (xLabelId != kInvalidNodeId) {
+        if (xLabelId != kInvalidNodeId && !asciiEqualNoCase(scene.getProperty(xLabelId, "Visible", mr).toString(), "off")) {
             dst.xlabel = detail::extractMultilineText(scene.getProperty(xLabelId, "String", mr));
             detail::projectFontStyle(scene, xLabelId, axHeightPt, dst.xlabelFont, mr);
         }
-        if (yLabelId != kInvalidNodeId) {
+        if (yLabelId != kInvalidNodeId && !asciiEqualNoCase(scene.getProperty(yLabelId, "Visible", mr).toString(), "off")) {
             dst.ylabel = detail::extractMultilineText(scene.getProperty(yLabelId, "String", mr));
             detail::projectFontStyle(scene, yLabelId, axHeightPt, dst.ylabelFont, mr);
         }
         if (yLabelRightId != kInvalidNodeId) {
-            dst.ylabel2 = detail::extractMultilineText(scene.getProperty(yLabelRightId, "String", mr));
-            detail::projectFontStyle(scene, yLabelRightId, axHeightPt, dst.ylabel2Font, mr);
+            if (!asciiEqualNoCase(scene.getProperty(yLabelRightId, "Visible", mr).toString(), "off")) {
+                dst.ylabel2 = detail::extractMultilineText(scene.getProperty(yLabelRightId, "String", mr));
+                detail::projectFontStyle(scene, yLabelRightId, axHeightPt, dst.ylabel2Font, mr);
+            }
             dst.yyEnabled = true;
         }
         if (yAxisRightId != kInvalidNodeId) {
@@ -338,7 +368,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                 dst.hasYLeftColor = true;
             }
         }
-        if (zLabelId != kInvalidNodeId) {
+        if (zLabelId != kInvalidNodeId && !asciiEqualNoCase(scene.getProperty(zLabelId, "Visible", mr).toString(), "off")) {
             dst.zlabel = detail::extractMultilineText(scene.getProperty(zLabelId, "String", mr));
             detail::projectFontStyle(scene, zLabelId, axHeightPt, dst.zlabelFont, mr);
         }
@@ -354,8 +384,24 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
         dst.yGrid = asciiEqualNoCase(scene.getProperty(axId, "YGrid", mr).toString(), "on");
         dst.zGrid = asciiEqualNoCase(scene.getProperty(axId, "ZGrid", mr).toString(), "on");
         dst.gridMajor = dst.xGrid || dst.yGrid;
-        dst.gridMinor = asciiEqualNoCase(scene.getProperty(axId, "XMinorGrid", mr).toString(), "on")
-                        || asciiEqualNoCase(scene.getProperty(axId, "YMinorGrid", mr).toString(), "on");
+        dst.xMinorGrid = asciiEqualNoCase(scene.getProperty(axId, "XMinorGrid", mr).toString(), "on");
+        dst.yMinorGrid = asciiEqualNoCase(scene.getProperty(axId, "YMinorGrid", mr).toString(), "on");
+        dst.zMinorGrid = asciiEqualNoCase(scene.getProperty(axId, "ZMinorGrid", mr).toString(), "on");
+        dst.gridMinor = dst.xMinorGrid || dst.yMinorGrid || dst.zMinorGrid;
+        if (scene.hasProperty(axId, "GridLineStyle")) {
+            dst.gridLineStyle = detail::parseLineStyleStr(scene.getProperty(axId, "GridLineStyle", mr).toString());
+        }
+        if (scene.hasProperty(axId, "MinorGridLineStyle")) {
+            dst.minorGridLineStyle = detail::parseLineStyleStr(scene.getProperty(axId, "MinorGridLineStyle", mr).toString());
+        }
+        if (scene.hasProperty(axId, "GridAlpha")) {
+            const keel::f64 ga = scene.getProperty(axId, "GridAlpha", mr).toScalar();
+            if (keel::is_finite(ga)) dst.gridAlpha = keel::clamp(ga, 0.0, 1.0);
+        }
+        dst.hasCustomGridStyle =
+            (scene.peekExplicitProperty(axId, "GridAlpha") != nullptr) ||
+            (scene.peekExplicitProperty(axId, "GridLineStyle") != nullptr) ||
+            (scene.peekExplicitProperty(axId, "MinorGridLineStyle") != nullptr);
 
         if (asciiEqualNoCase(scene.getProperty(axId, "DataAspectRatioMode", mr).toString(), "manual")) {
             const Value dar = scene.getProperty(axId, "DataAspectRatio", mr);
@@ -589,7 +635,7 @@ bool projectSceneFigureToRenderState(const GraphicsScene &scene, NodeId figId,
     if (scene.hasProperty(figId, "Color"))
         detail::extractRgb(scene.getProperty(figId, "Color", res), out.bgColor);
     const NodeId figTitleId = scene.decorationId(figId, DecorationSlot::Title);
-    if (figTitleId != kInvalidNodeId) {
+    if (figTitleId != kInvalidNodeId && !asciiEqualNoCase(scene.getProperty(figTitleId, "Visible", res).toString(), "off")) {
         out.superTitle = detail::extractMultilineText(scene.getProperty(figTitleId, "String", res));
         const keel::f64 fs = detail::bridgeFontSizeInPoints(scene, figTitleId, figHeightPt, res);
         out.superTitleFontSize = (fs > 0.0 && keel::is_finite(fs)) ? fs : 14.0;
@@ -611,7 +657,8 @@ bool projectSceneFigureToRenderState(const GraphicsScene &scene, NodeId figId,
             axList.push_back(cid);
         } else if (childCls == ClassId::TiledChartLayout) {
             const NodeId tlTitleId = scene.decorationId(cid, DecorationSlot::Title);
-            if (out.superTitle.empty() && tlTitleId != kInvalidNodeId) {
+            if (out.superTitle.empty() && tlTitleId != kInvalidNodeId &&
+                !asciiEqualNoCase(scene.getProperty(tlTitleId, "Visible", res).toString(), "off")) {
                 out.superTitle = detail::extractMultilineText(scene.getProperty(tlTitleId, "String", res));
                 if (!out.superTitle.empty()) {
                     const bool hasCustomFs = scene.peekExplicitProperty(tlTitleId, "FontSize") != nullptr;

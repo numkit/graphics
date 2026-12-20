@@ -40,8 +40,74 @@ constexpr NamedPaletteHex kNamedPaletteHex[] = {
 
 const keel::u8 *namedPalette(keel::StringRef name, keel::i32 &n)
 {
+    struct StopRgb {
+        keel::f32 t;
+        keel::f32 r;
+        keel::f32 g;
+        keel::f32 b;
+    };
+    struct ExtraStopPalette {
+        keel::StringRef name;
+        const StopRgb *stops;
+        keel::usize count;
+    };
+
+    static constexpr StopRgb kPlasmaStops[] = {
+        {0.00f, 0.050f, 0.030f, 0.528f},
+        {0.25f, 0.494f, 0.012f, 0.659f},
+        {0.50f, 0.798f, 0.280f, 0.470f},
+        {0.75f, 0.973f, 0.580f, 0.254f},
+        {1.00f, 0.940f, 0.975f, 0.131f},
+    };
+    static constexpr StopRgb kInfernoStops[] = {
+        {0.00f, 0.001f, 0.000f, 0.014f},
+        {0.25f, 0.342f, 0.062f, 0.429f},
+        {0.50f, 0.736f, 0.216f, 0.330f},
+        {0.75f, 0.978f, 0.558f, 0.035f},
+        {1.00f, 0.988f, 0.998f, 0.645f},
+    };
+    static constexpr StopRgb kMagmaStops[] = {
+        {0.00f, 0.001f, 0.000f, 0.014f},
+        {0.25f, 0.317f, 0.071f, 0.485f},
+        {0.50f, 0.716f, 0.216f, 0.475f},
+        {0.75f, 0.987f, 0.535f, 0.382f},
+        {1.00f, 0.987f, 0.991f, 0.750f},
+    };
+    static constexpr StopRgb kCividisStops[] = {
+        {0.00f, 0.000f, 0.135f, 0.305f},
+        {0.25f, 0.256f, 0.303f, 0.424f},
+        {0.50f, 0.490f, 0.486f, 0.471f},
+        {0.75f, 0.742f, 0.686f, 0.435f},
+        {1.00f, 0.996f, 0.910f, 0.216f},
+    };
+    static constexpr StopRgb kPinkStops[] = {
+        {0.000f, 0.00f, 0.00f, 0.00f},
+        {0.375f, 0.59f, 0.43f, 0.43f},
+        {0.750f, 0.90f, 0.76f, 0.65f},
+        {1.000f, 1.00f, 1.00f, 1.00f},
+    };
+    static constexpr StopRgb kCoolwarmStops[] = {
+        {0.00f, 0.230f, 0.299f, 0.754f},
+        {0.25f, 0.553f, 0.690f, 0.996f},
+        {0.50f, 0.865f, 0.865f, 0.865f},
+        {0.75f, 0.957f, 0.596f, 0.478f},
+        {1.00f, 0.706f, 0.016f, 0.150f},
+    };
+
+    static constexpr ExtraStopPalette kExtraPalettes[] = {
+        {"plasma",   kPlasmaStops,   sizeof(kPlasmaStops) / sizeof(kPlasmaStops[0])},
+        {"inferno",  kInfernoStops,  sizeof(kInfernoStops) / sizeof(kInfernoStops[0])},
+        {"magma",    kMagmaStops,    sizeof(kMagmaStops) / sizeof(kMagmaStops[0])},
+        {"cividis",  kCividisStops,  sizeof(kCividisStops) / sizeof(kCividisStops[0])},
+        {"pink",     kPinkStops,     sizeof(kPinkStops) / sizeof(kPinkStops[0])},
+        {"coolwarm", kCoolwarmStops, sizeof(kCoolwarmStops) / sizeof(kCoolwarmStops[0])},
+    };
+
     static constexpr keel::usize kNumPalettes =
         sizeof(kNamedPaletteHex) / sizeof(kNamedPaletteHex[0]);
+    static constexpr keel::usize kNumExtra =
+        sizeof(kExtraPalettes) / sizeof(kExtraPalettes[0]);
+
     static const auto tables = [] {
         keel::StaticArray<keel::StaticArray<keel::u8, 256 * 3>, kNumPalettes> t{};
         auto hexNibble = [](char c) -> keel::u8 {
@@ -59,6 +125,37 @@ const keel::u8 *namedPalette(keel::StringRef name, keel::i32 &n)
         return t;
     }();
 
+    static const auto extraTables = [] {
+        keel::StaticArray<keel::StaticArray<keel::u8, 256 * 3>, kNumExtra> t{};
+        auto toByte = [](keel::f32 v) -> keel::u8 {
+            const keel::f32 c = (v < 0.0f) ? 0.0f : ((v > 1.0f) ? 1.0f : v);
+            return keel::as<keel::u8>(c * 255.0f + 0.5f);
+        };
+        for (keel::usize p = 0; p < kNumExtra; ++p) {
+            const StopRgb *stops = kExtraPalettes[p].stops;
+            const keel::usize cnt = kExtraPalettes[p].count;
+            for (keel::usize i = 0; i < 256; ++i) {
+                const keel::f32 u = keel::as<keel::f32>(i) / 255.0f;
+                keel::usize seg = 0;
+                while (seg + 1 < cnt && stops[seg + 1].t < u) ++seg;
+                if (seg + 1 >= cnt) {
+                    t[p][i * 3 + 0] = toByte(stops[cnt - 1].r);
+                    t[p][i * 3 + 1] = toByte(stops[cnt - 1].g);
+                    t[p][i * 3 + 2] = toByte(stops[cnt - 1].b);
+                } else {
+                    const StopRgb &a = stops[seg];
+                    const StopRgb &b = stops[seg + 1];
+                    const keel::f32 span = (b.t > a.t) ? (b.t - a.t) : 1.0f;
+                    const keel::f32 f = keel::clamp((u - a.t) / span, 0.0f, 1.0f);
+                    t[p][i * 3 + 0] = toByte(a.r + (b.r - a.r) * f);
+                    t[p][i * 3 + 1] = toByte(a.g + (b.g - a.g) * f);
+                    t[p][i * 3 + 2] = toByte(a.b + (b.b - a.b) * f);
+                }
+            }
+        }
+        return t;
+    }();
+
     keel::String key;
     key.reserve(name.size());
     for (char c : name)
@@ -67,6 +164,10 @@ const keel::u8 *namedPalette(keel::StringRef name, keel::i32 &n)
     for (keel::usize idx = 0; idx < kNumPalettes; ++idx) {
         if (key == kNamedPaletteHex[idx].name)
             return tables[idx].data();
+    }
+    for (keel::usize idx = 0; idx < kNumExtra; ++idx) {
+        if (key == kExtraPalettes[idx].name)
+            return extraTables[idx].data();
     }
     return tables[0].data();   // fallback: parula
 }

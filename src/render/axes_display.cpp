@@ -122,7 +122,8 @@ void computeAxesBounds(const RenderAxes &ax, PlotTransform &tf, bool &has3dOut)
 }
 
 void renderCartesianAxes(const RenderAxes &ax, Rect box, bool directPlotRect,
-                         keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out)
+                         keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out,
+                         bool darkSurface)
 {
     keel::String cbSide = ax.colorbarLocation.clone();
     cbSide.to_ascii_lower_in_place();
@@ -157,7 +158,7 @@ void renderCartesianAxes(const RenderAxes &ax, Rect box, bool directPlotRect,
     }
 
     if (ax.polar) {
-        renderPolarAxes(ax, plot, uiScale, ptToPx, out);
+        renderPolarAxes(ax, plot, uiScale, ptToPx, out, darkSurface);
         return;
     }
 
@@ -235,8 +236,12 @@ void renderCartesianAxes(const RenderAxes &ax, Rect box, bool directPlotRect,
                                           ? ax.yTicks.clone()
                                           : (tf.yr.log ? logTicks(tf.yr.lo, tf.yr.hi)
                                                        : niceTicksForAxis(tf.yr.lo, tf.yr.hi, plotHPt, false));
-    if (!has3d)
-        renderAxesGrid(ax, tf, tx.as_ref(), ty.as_ref(), uiScale, out);
+    if (!has3d) {
+        if (darkSurface && ax.axisVisible) {
+            addRectPoly(out, tf.plot.x0, tf.plot.y0, tf.plot.x1, tf.plot.y1, plotBoxBgFor(true), true);
+        }
+        renderAxesGrid(ax, tf, tx.as_ref(), ty.as_ref(), uiScale, out, darkSurface);
+    }
 
     // Images under lines
     for (const auto &ds : ax.datasets) {
@@ -268,7 +273,7 @@ void renderCartesianAxes(const RenderAxes &ax, Rect box, bool directPlotRect,
     }
 
     if (has3d)
-        render3dContent(ax, tf.plot, uiScale, ptToPx, out);
+        render3dContent(ax, tf.plot, uiScale, ptToPx, out, darkSurface);
     render2dSeries(ax, tf, uiScale, ptToPx, out);
 
     if (!has3d) {
@@ -279,7 +284,7 @@ void renderCartesianAxes(const RenderAxes &ax, Rect box, bool directPlotRect,
         }
     }
 
-    renderAxesChrome(ax, tf, tx.as_ref(), ty.as_ref(), has3d, uiScale, ptToPx, out);
+    renderAxesChrome(ax, tf, tx.as_ref(), ty.as_ref(), has3d, uiScale, ptToPx, out, darkSurface);
     keel::f64 rightXTickOverhangPx = 0.0;
     if (ax.axisVisible && !has3d && !tx.empty()) {
         const keel::f64 baseFS = ax.fontSize > 0.0 ? ax.fontSize : 10.0;
@@ -306,13 +311,14 @@ void renderCartesianAxes(const RenderAxes &ax, Rect box, bool directPlotRect,
             }
         }
     }
-    renderColorbar(ax, tf.plot, cbSide.as_ref(), rightXTickOverhangPx, uiScale, ptToPx, out);
-    renderLegend(ax, tf.plot, uiScale, ptToPx, out);
+    renderColorbar(ax, tf.plot, cbSide.as_ref(), rightXTickOverhangPx, uiScale, ptToPx, out, darkSurface);
+    renderLegend(ax, tf.plot, uiScale, ptToPx, out, darkSurface);
 }
 
 keel::Array<Cmd> buildFigureDisplayList(const FigureState &fig, keel::i32 W, keel::i32 H)
 {
     keel::Array<Cmd> out;
+    const bool darkFig = isDarkRgb(fig.bgColor);
     const keel::f64 refW = fig.figWidth > 0.0 ? fig.figWidth : 560.0;
     const keel::f64 uiScale = keel::max(0.75, keel::as<keel::f64>(W) / refW);
     const keel::f64 ptToPx = uiScale * (4.0 / 3.0);
@@ -367,7 +373,7 @@ keel::Array<Cmd> buildFigureDisplayList(const FigureState &fig, keel::i32 W, kee
             }
         }
         addAlignedText(out, fig.superTitle, stX, stTop,
-                       stFS, kTextCol, RenderHAlign::Center, TextVAlign::Top, false,
+                       stFS, textColFor(darkFig), RenderHAlign::Center, TextVAlign::Top, false,
                        fig.superTitleBold, fig.superTitleFontName, fig.superTitleItalic);
         if (!fig.superTitleFromTiled) {
             bool anyNearTop = false;
@@ -396,11 +402,11 @@ keel::Array<Cmd> buildFigureDisplayList(const FigureState &fig, keel::i32 W, kee
                 plot.y0 = topShift + plot.y0 * scaleY;
                 plot.y1 = topShift + plot.y1 * scaleY;
             }
-            renderCartesianAxes(ax, plot, /*directPlotRect=*/true, uiScale, ptToPx, out);
+            renderCartesianAxes(ax, plot, /*directPlotRect=*/true, uiScale, ptToPx, out, darkFig);
         } else {
             const Rect box{10.0, 10.0 + topShift,
                            keel::as<keel::f64>(W) - 10.0, keel::as<keel::f64>(H) - 10.0};
-            renderCartesianAxes(ax, box, /*directPlotRect=*/false, uiScale, ptToPx, out);
+            renderCartesianAxes(ax, box, /*directPlotRect=*/false, uiScale, ptToPx, out, darkFig);
         }
     }
 

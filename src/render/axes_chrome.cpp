@@ -11,10 +11,13 @@ namespace numkit::figrender::detail {
 
 void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSide,
                     keel::f64 rightXTickOverhangPx,
-                    keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out)
+                    keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out,
+                    bool darkSurface)
 {
     if (cbSide.empty() || cbSide == "none")
         return;
+    const RenderRgb axisCol = axisColFor(darkSurface);
+    const RenderRgb textCol = textColFor(darkSurface);
 
     keel::f64 lo = 0.0, hi = 1.0;
     if (ax.hasCLim) {
@@ -101,7 +104,7 @@ void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSi
     out.push_back(keel::move(strip));
 
     const keel::f64 frameW = keel::max(0.75, 0.75 * uiScale);
-    addRectLine(out, sx, sy, sx + sw, sy + sh, kAxisCol, frameW);
+    addRectLine(out, sx, sy, sx + sw, sy + sh, axisCol, frameW);
 
     const keel::f64 span = (hi > lo) ? (hi - lo) : 1.0;
     const keel::f64 cbFsScale = keel::max(0.6, cbPt / 10.0);
@@ -136,10 +139,10 @@ void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSi
                 const keel::f64 xOut = west ? (edge - tlen) : (edge + tlen);
                 const keel::f64 xA = drawTickIn ? xIn : edge;
                 const keel::f64 xB = drawTickOut ? xOut : edge;
-                addSeg(out, xA, pyv, xB, pyv, kAxisCol, frameW);
+                addSeg(out, xA, pyv, xB, pyv, axisCol, frameW);
             }
             const keel::f64 tw = addAlignedText(out, lab, west ? sx - tickTextGap : sx + sw + tickTextGap, pyv,
-                                                cbFS, kTextCol, west ? RenderHAlign::Right : RenderHAlign::Left,
+                                                cbFS, textCol, west ? RenderHAlign::Right : RenderHAlign::Left,
                                                 TextVAlign::Middle, false, cbBold, cbFam, cbItalic);
             if (tw > maxCbTickW)
                 maxCbTickW = tw;
@@ -152,10 +155,10 @@ void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSi
                 const keel::f64 yOut = north ? (edge - tlen) : (edge + tlen);
                 const keel::f64 yA = drawTickIn ? yIn : edge;
                 const keel::f64 yB = drawTickOut ? yOut : edge;
-                addSeg(out, pxv, yA, pxv, yB, kAxisCol, frameW);
+                addSeg(out, pxv, yA, pxv, yB, axisCol, frameW);
             }
             addAlignedText(out, lab, pxv, north ? sy - tickTextGap : sy + sh + tickTextGap,
-                           cbFS, kTextCol, RenderHAlign::Center,
+                           cbFS, textCol, RenderHAlign::Center,
                            north ? TextVAlign::Baseline : TextVAlign::Top, false, cbBold, cbFam, cbItalic);
         }
     }
@@ -176,7 +179,7 @@ void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSi
             const keel::f64 lx = west
                                      ? (sx - tickTextGap - maxCbTickW - lblGap)
                                      : (sx + sw + tickTextGap + maxCbTickW + lblGap + cbLblCapH);
-            addAlignedText(out, ax.colorbarLabel, lx, sy + sh * 0.5, cbLblFS, kTextCol,
+            addAlignedText(out, ax.colorbarLabel, lx, sy + sh * 0.5, cbLblFS, textCol,
                            RenderHAlign::Center, TextVAlign::Baseline, true,
                            cbLblBold, cbLblFam, cbLblItalic);
         } else {
@@ -184,7 +187,7 @@ void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSi
             const keel::f64 ly = north
                                      ? (sy - tickTextGap - cbTickCapH - lblGap)
                                      : (sy + sh + tickTextGap + cbTickCapH + lblGap);
-            addAlignedText(out, ax.colorbarLabel, sx + sw * 0.5, ly, cbLblFS, kTextCol,
+            addAlignedText(out, ax.colorbarLabel, sx + sw * 0.5, ly, cbLblFS, textCol,
                            RenderHAlign::Center, north ? TextVAlign::Baseline : TextVAlign::Top, false,
                            cbLblBold, cbLblFam, cbLblItalic);
         }
@@ -193,42 +196,50 @@ void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSi
 
 void renderAxesGrid(const RenderAxes &ax, const PlotTransform &tf,
                     keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty,
-                    keel::f64 uiScale, keel::Array<Cmd> &out)
+                    keel::f64 uiScale, keel::Array<Cmd> &out, bool darkSurface)
 {
     if (!ax.axisVisible)
         return;
     const keel::f64 xEps = (tf.xr.hi - tf.xr.lo) * 1e-6;
     const keel::f64 yEps = (tf.yr.hi - tf.yr.lo) * 1e-6;
     auto snapPx = [](keel::f64 p) noexcept { return keel::floor(p) + 0.5; };
-    const bool drawMinorX = ax.gridMinor || (ax.gridMajor && tf.xr.log);
-    const bool drawMinorY = ax.gridMinor || (ax.gridMajor && tf.yr.log);
+    const RenderRgb majorCol = majorGridColFor(ax, darkSurface);
+    const RenderRgb minorCol = minorGridColFor(ax, darkSurface);
+    const bool drawMinorX = ax.xMinorGrid || (ax.gridMinor && !ax.yMinorGrid) || (ax.xGrid && tf.xr.log);
+    const bool drawMinorY = ax.yMinorGrid || (ax.gridMinor && !ax.xMinorGrid) || (ax.yGrid && tf.yr.log);
     if (drawMinorX || drawMinorY) {
         const keel::f64 minorW = keel::max(1.0, 0.85 * uiScale);
         if (drawMinorX) {
             for (keel::f64 v : minorTickPositions(tf.xr, tx)) {
                 const keel::f64 px = snapPx(tf.X(v));
-                addSeg(out, px, tf.plot.y0, px, tf.plot.y1, kMinorGridCol, minorW, RenderLineStyle::Dotted);
+                addSeg(out, px, tf.plot.y0, px, tf.plot.y1, minorCol, minorW, ax.minorGridLineStyle);
             }
         }
         if (drawMinorY) {
             for (keel::f64 v : minorTickPositions(tf.yr, ty)) {
                 const keel::f64 py = snapPx(tf.Y(v));
-                addSeg(out, tf.plot.x0, py, tf.plot.x1, py, kMinorGridCol, minorW, RenderLineStyle::Dotted);
+                addSeg(out, tf.plot.x0, py, tf.plot.x1, py, minorCol, minorW, ax.minorGridLineStyle);
             }
         }
     }
-    if (ax.gridMajor) {
+    const bool drawMajorX = ax.xGrid || (ax.gridMajor && !ax.yGrid);
+    const bool drawMajorY = ax.yGrid || (ax.gridMajor && !ax.xGrid);
+    if (drawMajorX || drawMajorY) {
         const keel::f64 gridW = keel::max(1.0, 0.85 * uiScale);
-        for (keel::f64 v : tx) {
-            if (v >= tf.xr.lo - xEps && v <= tf.xr.hi + xEps) {
-                const keel::f64 px = snapPx(tf.X(v));
-                addSeg(out, px, tf.plot.y0, px, tf.plot.y1, kGridCol, gridW);
+        if (drawMajorX) {
+            for (keel::f64 v : tx) {
+                if (v >= tf.xr.lo - xEps && v <= tf.xr.hi + xEps) {
+                    const keel::f64 px = snapPx(tf.X(v));
+                    addSeg(out, px, tf.plot.y0, px, tf.plot.y1, majorCol, gridW, ax.gridLineStyle);
+                }
             }
         }
-        for (keel::f64 v : ty) {
-            if (v >= tf.yr.lo - yEps && v <= tf.yr.hi + yEps) {
-                const keel::f64 py = snapPx(tf.Y(v));
-                addSeg(out, tf.plot.x0, py, tf.plot.x1, py, kGridCol, gridW);
+        if (drawMajorY) {
+            for (keel::f64 v : ty) {
+                if (v >= tf.yr.lo - yEps && v <= tf.yr.hi + yEps) {
+                    const keel::f64 py = snapPx(tf.Y(v));
+                    addSeg(out, tf.plot.x0, py, tf.plot.x1, py, majorCol, gridW, ax.gridLineStyle);
+                }
             }
         }
     }
@@ -237,8 +248,10 @@ void renderAxesGrid(const RenderAxes &ax, const PlotTransform &tf,
 void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
                       keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty,
                       bool has3d, keel::f64 uiScale, keel::f64 ptToPx,
-                      keel::Array<Cmd> &out)
+                      keel::Array<Cmd> &out, bool darkSurface)
 {
+    const RenderRgb axisCol = axisColFor(darkSurface);
+    const RenderRgb textCol = textColFor(darkSurface);
     const keel::f64 boxW = keel::max(0.75, ax.lineWidth * uiScale);
     const keel::f64 baseFS = ax.fontSize > 0.0 ? ax.fontSize : 10.0;
     const keel::f64 tickFS = baseFS * ptToPx;
@@ -249,10 +262,10 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
     const keel::f64 xEps = (tf.xr.hi - tf.xr.lo) * 1e-6;
     const keel::f64 yEps = (tf.yr.hi - tf.yr.lo) * 1e-6;
 
-    const RenderRgb leftYCol = (ax.yyEnabled && ax.hasYLeftColor) ? ax.yLeftColor : kAxisCol;
-    const RenderRgb leftYTextCol = (ax.yyEnabled && ax.hasYLeftColor) ? ax.yLeftColor : kTextCol;
-    const RenderRgb rightYCol = (ax.yyEnabled && ax.hasYRightColor) ? ax.yRightColor : kAxisCol;
-    const RenderRgb rightYTextCol = (ax.yyEnabled && ax.hasYRightColor) ? ax.yRightColor : kTextCol;
+    const RenderRgb leftYCol = (ax.yyEnabled && ax.hasYLeftColor) ? adaptInkForSurface(ax.yLeftColor, darkSurface) : axisCol;
+    const RenderRgb leftYTextCol = (ax.yyEnabled && ax.hasYLeftColor) ? adaptInkForSurface(ax.yLeftColor, darkSurface) : textCol;
+    const RenderRgb rightYCol = (ax.yyEnabled && ax.hasYRightColor) ? adaptInkForSurface(ax.yRightColor, darkSurface) : axisCol;
+    const RenderRgb rightYTextCol = (ax.yyEnabled && ax.hasYRightColor) ? adaptInkForSurface(ax.yRightColor, darkSurface) : textCol;
 
     auto resolveLabelFont = [&](const RenderFontStyle &fs, keel::f64 &fsPxOut,
                                 bool &boldOut, bool &italicOut, keel::StringRef &famOut) {
@@ -296,15 +309,15 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
     if (ax.axisVisible && !has3d) {
         if (ax.yyEnabled) {
             if (ax.boxOn)
-                addSeg(out, tf.plot.x0, tf.plot.y0, tf.plot.x1, tf.plot.y0, kAxisCol, boxW);
-            addSeg(out, tf.plot.x0, tf.plot.y1, tf.plot.x1, tf.plot.y1, kAxisCol, boxW);
+                addSeg(out, tf.plot.x0, tf.plot.y0, tf.plot.x1, tf.plot.y0, axisCol, boxW);
+            addSeg(out, tf.plot.x0, tf.plot.y1, tf.plot.x1, tf.plot.y1, axisCol, boxW);
             addSeg(out, tf.plot.x0, tf.plot.y0, tf.plot.x0, tf.plot.y1, leftYCol, boxW);
             addSeg(out, tf.plot.x1, tf.plot.y0, tf.plot.x1, tf.plot.y1, rightYCol, boxW);
         } else if (ax.boxOn) {
-            addRectLine(out, tf.plot.x0, tf.plot.y0, tf.plot.x1, tf.plot.y1, kAxisCol, boxW);
+            addRectLine(out, tf.plot.x0, tf.plot.y0, tf.plot.x1, tf.plot.y1, axisCol, boxW);
         } else {
-            addSeg(out, tf.plot.x0, tf.plot.y1, tf.plot.x1, tf.plot.y1, kAxisCol, boxW);
-            addSeg(out, tf.plot.x0, tf.plot.y0, tf.plot.x0, tf.plot.y1, kAxisCol, boxW);
+            addSeg(out, tf.plot.x0, tf.plot.y1, tf.plot.x1, tf.plot.y1, axisCol, boxW);
+            addSeg(out, tf.plot.x0, tf.plot.y0, tf.plot.x0, tf.plot.y1, axisCol, boxW);
         }
 
         const keel::f64 plotWPt = (tf.plot.x1 - tf.plot.x0) / keel::max(uiScale, 1e-6);
@@ -314,7 +327,7 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
             const keel::f64 v = tx[k];
             if (v < tf.xr.lo - xEps || v > tf.xr.hi + xEps) continue;
             const keel::f64 p = tf.X(v);
-            addSeg(out, p, tf.plot.y1, p, tf.plot.y1 - tickLen, kAxisCol, boxW);
+            addSeg(out, p, tf.plot.y1, p, tf.plot.y1 - tickLen, axisCol, boxW);
             if (thinLogX && (k % 2 == 1))
                 continue;
             keel::String customLab;
@@ -343,7 +356,7 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
                 cmd.text = keel::move(dec);
                 cmd.x = ox; cmd.y = oy;
                 cmd.fontSize = tickFS;
-                cmd.color = kTextCol;
+                cmd.color = textCol;
                 cmd.rotDeg = ax.xTickRotation;
                 cmd.rot90 = (keel::abs(ax.xTickRotation - 90.0) < 1e-3);
                 cmd.bold = ax.fontBold;
@@ -352,7 +365,7 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
                 out.push_back(keel::move(cmd));
             } else {
                 drawLogOrPlainTick(v, tf.xr.log, customLab.as_ref(), p, tf.plot.y1 + tickGap,
-                                   kTextCol, RenderHAlign::Center, TextVAlign::Top);
+                                   textCol, RenderHAlign::Center, TextVAlign::Top);
             }
         }
 
@@ -401,7 +414,7 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
             keel::StringRef xlFam;
             resolveLabelFont(ax.xlabelFont, xlFS, xlBold, xlItalic, xlFam);
             addAlignedText(out, ax.xlabel, (tf.plot.x0 + tf.plot.x1) * 0.5,
-                           tf.plot.y1 + tickGap + tickCapH + 6.0 * uiScale, xlFS, kTextCol,
+                           tf.plot.y1 + tickGap + tickCapH + 6.0 * uiScale, xlFS, textCol,
                            RenderHAlign::Center, TextVAlign::Top, false, xlBold, xlFam, xlItalic);
         }
         if (!ax.ylabel.empty()) {
@@ -415,7 +428,7 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
         }
     }
 
-    renderTitleAndSubtitle(ax, tf.plot, uiScale, ptToPx, out);
+    renderTitleAndSubtitle(ax, tf.plot, uiScale, ptToPx, out, darkSurface);
 }
 
 } // namespace numkit::figrender::detail
