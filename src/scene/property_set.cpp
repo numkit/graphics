@@ -25,6 +25,13 @@ void GraphicsScene::seedProperty(NodeId id, keel::StringRef canonicalProp, Value
     if (!n)
         return;
     auto *res = mr ? mr : impl_->mr_;
+    if (n->classId == ClassId::Axes && canonicalProp == "Position") {
+        n->autoFittedPos = true;
+        n->hasBasePos = false;
+        n->props.put(keel::String::from("InnerPosition", res), val);
+        n->props.put(keel::String::from("OuterPosition", res), val);
+        n->version = impl_->generation_ + 1;
+    }
     n->props.put(keel::String::from(canonicalProp, res), keel::move(val));
 }
 
@@ -332,6 +339,7 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
     } else if (n->classId == ClassId::Axes && !routedToRightRuler) {
         if (prop == "Position" || prop == "InnerPosition" || prop == "OuterPosition") {
             n->hasBasePos = false;
+            n->autoFittedPos = false;
             n->props.put(keel::String::from("Position", impl_->mr_), validated);
             n->props.put(keel::String::from("InnerPosition", impl_->mr_), validated);
             n->props.put(keel::String::from("OuterPosition", impl_->mr_), validated);

@@ -129,6 +129,7 @@ GraphicsScene::SceneCheckpoint GraphicsScene::checkpoint(keel::Allocator *alloc)
         dst.tileRowSpan = src.tileRowSpan;
         dst.tileColSpan = src.tileColSpan;
         dst.hasBasePos = src.hasBasePos;
+        dst.autoFittedPos = src.autoFittedPos;
         for (keel::usize bi = 0; bi < 4; ++bi)
             dst.basePos[bi] = src.basePos[bi];
         dst.legendAutoString = src.legendAutoString;
@@ -202,6 +203,7 @@ void GraphicsScene::restore(const SceneCheckpoint &cp)
         dst.tileRowSpan = src.tileRowSpan;
         dst.tileColSpan = src.tileColSpan;
         dst.hasBasePos = src.hasBasePos;
+        dst.autoFittedPos = src.autoFittedPos;
         for (keel::usize bi = 0; bi < 4; ++bi)
             dst.basePos[bi] = src.basePos[bi];
         dst.legendAutoString = src.legendAutoString;

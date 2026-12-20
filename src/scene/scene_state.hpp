@@ -58,6 +58,7 @@ struct GraphicsNode {
 
     // Unshrunk normalized Axes Position before ColorBar / outside Legend adjustments:
     bool hasBasePos = false;
+    bool autoFittedPos = false;
     keel::f64 basePos[4] = {0.13, 0.11, 0.775, 0.815};
     bool legendAutoString = true;
     bool fontSizeManual = false;

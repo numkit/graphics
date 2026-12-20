@@ -302,4 +302,23 @@ TEST(GraphicsCppApiTest, NextPlotReplaceVsReplaceChildrenAndLayoutPreserved)
     EXPECT_DOUBLE_EQ(numkit::doubleElem(posAfter, 0), posVals[0]);
     EXPECT_DOUBLE_EQ(numkit::doubleElem(posAfter, 1), posVals[1]);
     EXPECT_EQ(scene.getProperty(axId, "Layout", mr).toString(), "tile_1");
+
+    // 3. Auto-fitted Position (seedProperty) resets to factory default on 'replace'
+    const ng::NodeId standaloneAx = scene.createAxes(figId);
+    const keel::f64 autoPos[4] = {0.1479, 0.1183, 0.7042, 0.8299};
+    scene.seedProperty(standaloneAx, "Position", makeRowVec(mr, autoPos), mr);
+    scene.prepareAxesForPlot(standaloneAx, true, false);
+    const Value resetPos = scene.getProperty(standaloneAx, "Position", mr);
+    ASSERT_EQ(resetPos.numel(), 4u);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(resetPos, 0), 0.13);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(resetPos, 1), 0.11);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(resetPos, 2), 0.775);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(resetPos, 3), 0.815);
+
+    // 4. Dual-Y axes cleanup on clearAxes(ax, true)
+    const ng::NodeId yyAx = scene.createAxes(figId);
+    scene.setYYAxisSide(yyAx, true);
+    EXPECT_EQ(scene.getProperty(yyAx, "YAxis", mr).numel(), 2u);
+    scene.clearAxes(yyAx, /*resetProps=*/true);
+    EXPECT_EQ(scene.getProperty(yyAx, "YAxis", mr).numel(), 1u);
 }

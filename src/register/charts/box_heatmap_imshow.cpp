@@ -466,7 +466,7 @@ void scene_imshow(keel::ArrayRef<Value> args, keel::usize nargout,
             axPos.dataMut<keel::f64>()[1] = (figH - dispH + 32.0) / (2.0 * figH);
             axPos.dataMut<keel::f64>()[2] = dispW / figW;
             axPos.dataMut<keel::f64>()[3] = dispH / figH;
-            scene.setProperty(axId, "Position", keel::move(axPos), mr);
+            scene.seedProperty(axId, "Position", keel::move(axPos), mr);
         }
     }
     if (!cmapArg.isEmpty()) {

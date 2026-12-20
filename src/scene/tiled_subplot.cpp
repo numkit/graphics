@@ -237,6 +237,7 @@ void GraphicsScene::Impl::relayoutTiledLayout(NodeId tlId, keel::Allocator *mr)
         const Value outerPos = detail::makeVec4Local(ox, oy, keel::max(w, ow), keel::max(h, oh), mr_);
 
         ax->hasBasePos = false;
+        ax->autoFittedPos = false;
         ax->props.put(keel::String::from("Position", mr_), pos);
         ax->props.put(keel::String::from("InnerPosition", mr_), pos);
         ax->props.put(keel::String::from("OuterPosition", mr_), outerPos);
@@ -352,6 +353,7 @@ NodeId GraphicsScene::createOrActivateSubplot(NodeId figId, keel::i32 m, keel::i
         ax->subplotRows = m;
         ax->subplotCols = n;
         ax->subplotIdx = (pList.size() == 1) ? primaryP : 0;
+        ax->autoFittedPos = false;
         const keel::f64 axFsPt = fontSizeInPoints(axId, impl_->mr_);
         const keel::f64 fontInsetH = (m > 1 && axFsPt > 10.0)
                                          ? keel::min(height * 0.15, (axFsPt - 10.0) * 0.0026)

@@ -274,19 +274,39 @@ void GraphicsScene::clearAxes(NodeId axId, bool resetProps)
     if (resetProps) {
         NodeId oldLegend = kInvalidNodeId;
         NodeId oldColorBar = kInvalidNodeId;
-        if (const GraphicsNode *aCur = impl_->findNode(axId)) {
+        NodeId oldRightRuler = kInvalidNodeId;
+        NodeId oldRightLabel = kInvalidNodeId;
+        bool hadAutoFittedPos = false;
+        if (GraphicsNode *aCur = impl_->findNode(axId)) {
             oldLegend = aCur->legendId;
             oldColorBar = aCur->colorBarId;
+            oldRightRuler = aCur->yAxisRightId;
+            oldRightLabel = aCur->yLabelRightId;
+            hadAutoFittedPos = aCur->autoFittedPos;
+            aCur->yAxisRightId = kInvalidNodeId;
+            aCur->yLabelRightId = kInvalidNodeId;
+            aCur->yyRightActive = false;
+            aCur->autoFittedPos = false;
         }
         if (oldLegend != kInvalidNodeId && impl_->findNode(oldLegend) != nullptr)
             deleteNode(oldLegend, /*force=*/true);
         if (oldColorBar != kInvalidNodeId && impl_->findNode(oldColorBar) != nullptr)
             deleteNode(oldColorBar, /*force=*/true);
+        if (oldRightRuler != kInvalidNodeId && impl_->findNode(oldRightRuler) != nullptr)
+            deleteNode(oldRightRuler, /*force=*/true);
+        if (oldRightLabel != kInvalidNodeId && impl_->findNode(oldRightLabel) != nullptr)
+            deleteNode(oldRightLabel, /*force=*/true);
 
         resetNode(axId);
         GraphicsNode *a3 = impl_->findNode(axId);
         if (!a3)
             return;
+        if (hadAutoFittedPos) {
+            a3->props.remove("Position");
+            a3->props.remove("InnerPosition");
+            a3->props.remove("OuterPosition");
+            a3->hasBasePos = false;
+        }
         a3->fontSizeManual = false;
         a3->fontWeightManual = false;
         a3->fontNameManual = false;
