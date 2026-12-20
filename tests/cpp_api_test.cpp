@@ -6,6 +6,7 @@
 #include <keel/string.h>
 #include <keel/array.h>
 #include <numkit/graphics.hpp>
+#include <numkit/value/cell_ops.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/subscripts.hpp>
 
@@ -133,4 +134,125 @@ TEST(GraphicsCppApiTest, PimplSealedSceneContract)
     EXPECT_EQ(alv.x.size(), 3u);
     EXPECT_EQ(alv.y.size(), 3u);
     EXPECT_FALSE(alv.hasZ);
+}
+
+TEST(GraphicsCppApiTest, TextBackgroundEdgeMarginAndRotationRender)
+{
+    ng::GraphicsScene scene;
+    keel::Allocator *mr = scene.allocator();
+    const ng::NodeId figId = scene.createOrActivateFigure(1);
+    const ng::NodeId axId = scene.ensureCurrentAxes(figId);
+    const ng::NodeId txtId = scene.createChartNode(ng::ClassId::Text, axId);
+
+    const double pos[2] = {0.5, 0.5};
+    const double bg[3] = {0.4, 0.6, 0.8};
+    const double ec[3] = {0.9, 0.1, 0.1};
+    scene.setProperty(txtId, "Position", makeRowVec(mr, pos), mr);
+    scene.setProperty(txtId, "String", Value::fromString("0.35398", mr), mr);
+    scene.setProperty(txtId, "BackgroundColor", makeRowVec(mr, bg), mr);
+    scene.setProperty(txtId, "EdgeColor", makeRowVec(mr, ec), mr);
+    scene.setProperty(txtId, "LineWidth", Value::scalar(1.5, mr), mr);
+    scene.setProperty(txtId, "Margin", Value::scalar(4.0, mr), mr);
+    scene.setProperty(txtId, "HorizontalAlignment", Value::fromString("center", mr), mr);
+    scene.setProperty(txtId, "VerticalAlignment", Value::fromString("middle", mr), mr);
+
+    numkit::FigureState state;
+    ASSERT_TRUE(ng::projectSceneFigureToRenderState(scene, figId, state, mr));
+    ASSERT_EQ(state.axes.size(), 1u);
+    ASSERT_EQ(state.axes[0].datasets.size(), 1u);
+    const auto &ds = state.axes[0].datasets[0];
+    EXPECT_EQ(ds.kind, numkit::RenderChartKind::Text);
+    EXPECT_TRUE(ds.hasFaceColor && !ds.faceNone);
+    EXPECT_EQ(ds.faceColor.r, 102u);
+    EXPECT_EQ(ds.faceColor.g, 153u);
+    EXPECT_EQ(ds.faceColor.b, 204u);
+    EXPECT_TRUE(ds.hasEdgeColor && !ds.edgeNone);
+    EXPECT_EQ(ds.edgeColor.r, 230u);
+    EXPECT_DOUBLE_EQ(ds.textMargin, 4.0);
+
+    const keel::Array<keel::u8> rgb = nf::renderFigureRgb(state, 240, 180);
+    ASSERT_EQ(rgb.size(), 240u * 180u * 3u);
+    keel::usize bgHits = 0u;
+    keel::usize edgeHits = 0u;
+    for (keel::usize i = 0u; i + 2u < rgb.size(); i += 3u) {
+        if (rgb[i] >= 96u && rgb[i] <= 108u && rgb[i + 1] >= 147u && rgb[i + 1] <= 159u && rgb[i + 2] >= 198u && rgb[i + 2] <= 210u) {
+            ++bgHits;
+        }
+        if (rgb[i] >= 210u && rgb[i + 1] <= 45u && rgb[i + 2] <= 45u) {
+            ++edgeHits;
+        }
+    }
+    EXPECT_GT(bgHits, 100u);
+    EXPECT_GT(edgeHits, 20u);
+
+    // Rotated text with BackgroundColor must also emit filled rotated box pixels.
+    scene.setProperty(txtId, "Rotation", Value::scalar(45.0, mr), mr);
+    numkit::FigureState rotState;
+    ASSERT_TRUE(ng::projectSceneFigureToRenderState(scene, figId, rotState, mr));
+    EXPECT_DOUBLE_EQ(rotState.axes[0].datasets[0].textRotation, 45.0);
+    const keel::Array<keel::u8> rotRgb = nf::renderFigureRgb(rotState, 240, 180);
+    keel::usize rotBgHits = 0u;
+    for (keel::usize i = 0u; i + 2u < rotRgb.size(); i += 3u) {
+        if (rotRgb[i] >= 96u && rotRgb[i] <= 108u && rotRgb[i + 1] >= 147u && rotRgb[i + 1] <= 159u && rotRgb[i + 2] >= 198u && rotRgb[i + 2] <= 210u) {
+            ++rotBgHits;
+        }
+    }
+    EXPECT_GT(rotBgHits, 100u);
+}
+
+TEST(GraphicsCppApiTest, MultilineCellInterpreterNonePolarAnd3DText)
+{
+    ng::GraphicsScene scene;
+    keel::Allocator *mr = scene.allocator();
+    const ng::NodeId figId = scene.createOrActivateFigure(1);
+    const ng::NodeId axId = scene.ensureCurrentAxes(figId);
+
+    // 1. Multi-line CELL String with Interpreter='none' preserves literal '\alpha_1'
+    const ng::NodeId txtId = scene.createChartNode(ng::ClassId::Text, axId);
+    const double pos[3] = {1.0, 2.0, 3.0};
+    scene.setProperty(txtId, "Position", makeRowVec(mr, pos), mr);
+    Value cellStr = numkit::cells::create(1u, 2u, mr);
+    numkit::cells::atMut(cellStr, 0u) = Value::fromString("\\alpha_1", mr);
+    numkit::cells::atMut(cellStr, 1u) = Value::fromString("Line 2", mr);
+    scene.setProperty(txtId, "String", keel::move(cellStr), mr);
+    scene.setProperty(txtId, "Interpreter", Value::fromString("none", mr), mr);
+
+    const double view3d[2] = {-37.5, 30.0};
+    scene.setProperty(axId, "View", makeRowVec(mr, view3d), mr);
+    const ng::NodeId ln3 = scene.createChartNode(ng::ClassId::Line, axId);
+    const double xv[2] = {0.0, 4.0};
+    const double yv[2] = {0.0, 4.0};
+    const double zv[2] = {0.0, 4.0};
+    scene.setProperty(ln3, "XData", makeRowVec(mr, xv), mr);
+    scene.setProperty(ln3, "YData", makeRowVec(mr, yv), mr);
+    scene.setProperty(ln3, "ZData", makeRowVec(mr, zv), mr);
+
+    numkit::FigureState state3d;
+    ASSERT_TRUE(ng::projectSceneFigureToRenderState(scene, figId, state3d, mr));
+    ASSERT_EQ(state3d.axes.size(), 1u);
+    const auto &tds = state3d.axes[0].datasets[0];
+    EXPECT_EQ(tds.kind, numkit::RenderChartKind::Text);
+    EXPECT_EQ(tds.label, "\\alpha_1\nLine 2");
+    EXPECT_FALSE(tds.texInterpreter);
+    ASSERT_EQ(tds.z.size(), 1u);
+    EXPECT_DOUBLE_EQ(tds.z[0], 3.0);
+    const keel::String svg3d = nf::renderFigureSvg(state3d, 320, 240);
+    EXPECT_NE(svg3d.find("\\alpha_1"), keel::kInvalidIndex);
+    EXPECT_NE(svg3d.find("Line 2"), keel::kInvalidIndex);
+
+    // 2. PolarAxes Text renders BackgroundColor box without distorting RLim
+    const ng::NodeId pFig = scene.createOrActivateFigure(2);
+    const ng::NodeId pAx = scene.createChartNode(ng::ClassId::PolarAxes, pFig, false);
+    const ng::NodeId pTxt = scene.createChartNode(ng::ClassId::Text, pAx);
+    const double pPos[2] = {0.5, 100.0};
+    const double bg[3] = {0.4, 0.6, 0.8};
+    scene.setProperty(pTxt, "Position", makeRowVec(mr, pPos), mr);
+    scene.setProperty(pTxt, "String", Value::fromString("P", mr), mr);
+    scene.setProperty(pTxt, "BackgroundColor", makeRowVec(mr, bg), mr);
+    const double rlim[2] = {0.0, 2.0};
+    scene.setProperty(pAx, "RLim", makeRowVec(mr, rlim), mr);
+    numkit::FigureState pState;
+    ASSERT_TRUE(ng::projectSceneFigureToRenderState(scene, pFig, pState, mr));
+    const keel::String pSvg = nf::renderFigureSvg(pState, 320, 240);
+    EXPECT_NE(pSvg.find(">P<"), keel::kInvalidIndex);
 }

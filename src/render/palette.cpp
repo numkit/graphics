@@ -163,4 +163,10 @@ keel::Array<keel::u8> imageCmdRgb(const Cmd &c)
 }
 
 } // namespace detail
+
+keel::String decodeTexString(keel::StringRef src)
+{
+    return detail::decodeTexToUtf8(src);
+}
+
 } // namespace numkit::figrender

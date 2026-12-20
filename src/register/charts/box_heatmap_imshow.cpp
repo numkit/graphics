@@ -387,9 +387,44 @@ void scene_imshow(keel::ArrayRef<Value> args, keel::usize nargout,
 
     scene.setProperty(axId, "YDir", Value::fromString("reverse", mr), mr);
     scene.setProperty(axId, "Visible", Value::fromString("off", mr), mr);
+    scene.setProperty(axId, "XLimitMethod", Value::fromString("tight", mr), mr);
+    scene.setProperty(axId, "YLimitMethod", Value::fromString("tight", mr), mr);
     Value dar = Value::matrix(1, 3, ValueType::DOUBLE, mr);
     dar.dataMut<keel::f64>()[0] = 1.0; dar.dataMut<keel::f64>()[1] = 1.0; dar.dataMut<keel::f64>()[2] = 1.0;
     scene.setProperty(axId, "DataAspectRatio", keel::move(dar), mr);
+    if (!imgArg.isEmpty() && scene.hasNode(iid)) {
+        const keel::usize imgCols = keel::max<keel::usize>(1, imgArg.dims().cols());
+        const keel::usize imgRows = keel::max<keel::usize>(1, imgArg.dims().rows());
+        keel::f64 x0 = 1.0, x1 = keel::as<keel::f64>(imgCols);
+        keel::f64 y0 = 1.0, y1 = keel::as<keel::f64>(imgRows);
+        {
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const Value xd = scene.getProperty(iid, "XData", mr);
+            if (xd.isNumeric() && !xd.isEmpty()) {
+                const keel::ArrayRef<keel::f64> xdv = numkit::coerce::viewDouble(xd, scratch);
+                x0 = xdv[0];
+                x1 = xdv[xdv.size() - 1];
+                if (x1 < x0) keel::swap(x0, x1);
+            }
+            const Value yd = scene.getProperty(iid, "YData", mr);
+            if (yd.isNumeric() && !yd.isEmpty()) {
+                const keel::ArrayRef<keel::f64> ydv = numkit::coerce::viewDouble(yd, scratch);
+                y0 = ydv[0];
+                y1 = ydv[ydv.size() - 1];
+                if (y1 < y0) keel::swap(y0, y1);
+            }
+        }
+        const keel::f64 hx = (imgCols > 1) ? (0.5 * (x1 - x0) / keel::as<keel::f64>(imgCols - 1)) : 0.5;
+        const keel::f64 hy = (imgRows > 1) ? (0.5 * (y1 - y0) / keel::as<keel::f64>(imgRows - 1)) : 0.5;
+        Value xl = Value::matrix(1, 2, ValueType::DOUBLE, mr);
+        xl.dataMut<keel::f64>()[0] = x0 - hx;
+        xl.dataMut<keel::f64>()[1] = x1 + hx;
+        scene.setProperty(axId, "XLim", keel::move(xl), mr);
+        Value yl = Value::matrix(1, 2, ValueType::DOUBLE, mr);
+        yl.dataMut<keel::f64>()[0] = y0 - hy;
+        yl.dataMut<keel::f64>()[1] = y1 + hy;
+        scene.setProperty(axId, "YLim", keel::move(yl), mr);
+    }
     if (parentAx == kInvalidNodeId && !imgArg.isEmpty()) {
         const NodeId figId = scene.containingFigure(axId);
         bool singleStandaloneAxes = (scene.hasNode(figId) && scene.hasNode(axId)
@@ -434,8 +469,19 @@ void scene_imshow(keel::ArrayRef<Value> args, keel::usize nargout,
             scene.setProperty(axId, "Position", keel::move(axPos), mr);
         }
     }
-    if (!cmapArg.isEmpty())
+    if (!cmapArg.isEmpty()) {
         scene.setProperty(axId, "Colormap", cmapArg, mr);
+    } else if (!imgArg.isEmpty() && imgArg.dims().ndim() <= 2) {
+        Value grayCmap = Value::matrix(256, 3, ValueType::DOUBLE, mr);
+        keel::f64 *gp = grayCmap.dataMut<keel::f64>();
+        for (keel::usize k = 0; k < 256; ++k) {
+            const keel::f64 g = keel::as<keel::f64>(k) / 255.0;
+            gp[k] = g;
+            gp[k + 256] = g;
+            gp[k + 512] = g;
+        }
+        scene.setProperty(axId, "Colormap", keel::move(grayCmap), mr);
+    }
 
     if (!climArg.isEmpty()) {
         scene.setProperty(axId, "CLim", climArg, mr);
@@ -458,6 +504,8 @@ void scene_imshow(keel::ArrayRef<Value> args, keel::usize nargout,
         Value cl = Value::matrix(1, 2, ValueType::DOUBLE, mr);
         if (imgArg.type() == ValueType::UINT8) { cl.dataMut<keel::f64>()[0] = 0.0; cl.dataMut<keel::f64>()[1] = 255.0; }
         else if (imgArg.type() == ValueType::UINT16) { cl.dataMut<keel::f64>()[0] = 0.0; cl.dataMut<keel::f64>()[1] = 65535.0; }
+        else if (imgArg.type() == ValueType::INT8) { cl.dataMut<keel::f64>()[0] = -128.0; cl.dataMut<keel::f64>()[1] = 127.0; }
+        else if (imgArg.type() == ValueType::INT16) { cl.dataMut<keel::f64>()[0] = -32768.0; cl.dataMut<keel::f64>()[1] = 32767.0; }
         else { cl.dataMut<keel::f64>()[0] = 0.0; cl.dataMut<keel::f64>()[1] = 1.0; }
         scene.setProperty(axId, "CLim", keel::move(cl), mr);
     }

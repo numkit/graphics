@@ -18,6 +18,7 @@ void extractMat2DRowMajor(const Value &m, keel::Array<keel::f64> &out,
                           keel::usize &rowsOut, keel::usize &colsOut);
 RenderLineStyle parseLineStyleStr(keel::StringRef ls) noexcept;
 keel::Array<keel::String> extractStringList(const Value &v);
+keel::String extractMultilineText(const Value &v);
 void extractLimitPair(const GraphicsScene &scene, NodeId id, keel::StringRef prop,
                       keel::Allocator *mr, bool &hasOut, keel::f64 &loOut, keel::f64 &hiOut);
 keel::f64 bridgeFontSizeInPoints(const GraphicsScene &scene, NodeId id,

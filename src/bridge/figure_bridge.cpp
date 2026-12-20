@@ -12,6 +12,7 @@
 #include "common/layout_metrics.hpp"
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/coercions.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::gfx {
 
@@ -82,6 +83,45 @@ keel::Array<keel::String> extractStringList(const Value &v)
         out.push_back(v.toString());
     }
     return out;
+}
+
+keel::String extractMultilineText(const Value &v)
+{
+    if (v.isEmpty())
+        return {};
+    if (v.isCell()) {
+        keel::String out;
+        for (keel::usize i = 0; i < v.numel(); ++i) {
+            if (i > 0) out.push_back('\n');
+            out.append(extractMultilineText(cells::at(v, i)));
+        }
+        return out;
+    }
+    if (v.isString()) {
+        if (v.numel() <= 1) return v.toString();
+        keel::String out;
+        for (keel::usize i = 0; i < v.numel(); ++i) {
+            if (i > 0) out.push_back('\n');
+            out.append(strings::elemRef(v, i));
+        }
+        return out;
+    }
+    if (v.isChar() && v.dims().rows() > 1) {
+        const keel::usize nr = v.dims().rows();
+        const keel::usize nc = v.dims().cols();
+        const keel::StringRef data(v.data<char>(), v.numel());
+        keel::String out;
+        for (keel::usize r = 0; r < nr; ++r) {
+            if (r > 0) out.push_back('\n');
+            keel::String row;
+            row.reserve(nc);
+            for (keel::usize c = 0; c < nc; ++c) row.push_back(data[r + c * nr]);
+            while (!row.empty() && row.back() == ' ') row.pop_back();
+            out.append(row);
+        }
+        return out;
+    }
+    return v.toString();
 }
 
 void extractLimitPair(const GraphicsScene &scene, NodeId id, keel::StringRef prop,
@@ -203,12 +243,12 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
 
     const NodeId titleId = scene.decorationId(axId, DecorationSlot::Title);
     if (titleId != kInvalidNodeId) {
-        dst.title = scene.getProperty(titleId, "String", mr).toString();
+        dst.title = detail::extractMultilineText(scene.getProperty(titleId, "String", mr));
         detail::projectFontStyle(scene, titleId, axHeightPt, dst.titleFont, mr);
     }
     const NodeId subtitleId = scene.decorationId(axId, DecorationSlot::Subtitle);
     if (subtitleId != kInvalidNodeId) {
-        dst.subtitle = scene.getProperty(subtitleId, "String", mr).toString();
+        dst.subtitle = detail::extractMultilineText(scene.getProperty(subtitleId, "String", mr));
         detail::projectFontStyle(scene, subtitleId, axHeightPt, dst.subtitleFont, mr);
     }
 
@@ -274,15 +314,15 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
         const AxesBoundsFlags bFlags = scene.axesBoundsFlags(axId);
 
         if (xLabelId != kInvalidNodeId) {
-            dst.xlabel = scene.getProperty(xLabelId, "String", mr).toString();
+            dst.xlabel = detail::extractMultilineText(scene.getProperty(xLabelId, "String", mr));
             detail::projectFontStyle(scene, xLabelId, axHeightPt, dst.xlabelFont, mr);
         }
         if (yLabelId != kInvalidNodeId) {
-            dst.ylabel = scene.getProperty(yLabelId, "String", mr).toString();
+            dst.ylabel = detail::extractMultilineText(scene.getProperty(yLabelId, "String", mr));
             detail::projectFontStyle(scene, yLabelId, axHeightPt, dst.ylabelFont, mr);
         }
         if (yLabelRightId != kInvalidNodeId) {
-            dst.ylabel2 = scene.getProperty(yLabelRightId, "String", mr).toString();
+            dst.ylabel2 = detail::extractMultilineText(scene.getProperty(yLabelRightId, "String", mr));
             detail::projectFontStyle(scene, yLabelRightId, axHeightPt, dst.ylabel2Font, mr);
             dst.yyEnabled = true;
         }
@@ -299,7 +339,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
             }
         }
         if (zLabelId != kInvalidNodeId) {
-            dst.zlabel = scene.getProperty(zLabelId, "String", mr).toString();
+            dst.zlabel = detail::extractMultilineText(scene.getProperty(zLabelId, "String", mr));
             detail::projectFontStyle(scene, zLabelId, axHeightPt, dst.zlabelFont, mr);
         }
 
@@ -435,7 +475,7 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
             }
             const NodeId cbLblId = scene.decorationId(cbId, DecorationSlot::XLabel);
             if (cbLblId != kInvalidNodeId) {
-                dst.colorbarLabel = scene.getProperty(cbLblId, "String", mr).toString();
+                dst.colorbarLabel = detail::extractMultilineText(scene.getProperty(cbLblId, "String", mr));
                 if (!dst.colorbarLabel.empty()) {
                     detail::projectFontStyle(scene, cbLblId, axHeightPt, dst.colorbarLabelFont, mr);
                     if (const Value *rv = scene.peekExplicitProperty(cbLblId, "Rotation");
@@ -504,7 +544,7 @@ void projectFigureAnnotation(const GraphicsScene &scene, NodeId cid,
         an.y2 = an.y1 + pv[3];
     }
     if (scene.hasProperty(cid, "String"))
-        an.text = scene.getProperty(cid, "String", mr).toString();
+        an.text = detail::extractMultilineText(scene.getProperty(cid, "String", mr));
     an.fontSize = detail::bridgeFontSizeInPoints(scene, cid, figHeightPt, mr);
     if (scene.hasProperty(cid, "FontName"))
         an.fontName = scene.getProperty(cid, "FontName", mr).toString();
@@ -550,7 +590,7 @@ bool projectSceneFigureToRenderState(const GraphicsScene &scene, NodeId figId,
         detail::extractRgb(scene.getProperty(figId, "Color", res), out.bgColor);
     const NodeId figTitleId = scene.decorationId(figId, DecorationSlot::Title);
     if (figTitleId != kInvalidNodeId) {
-        out.superTitle = scene.getProperty(figTitleId, "String", res).toString();
+        out.superTitle = detail::extractMultilineText(scene.getProperty(figTitleId, "String", res));
         const keel::f64 fs = detail::bridgeFontSizeInPoints(scene, figTitleId, figHeightPt, res);
         out.superTitleFontSize = (fs > 0.0 && keel::is_finite(fs)) ? fs : 14.0;
         out.superTitleBold = asciiEqualNoCase(scene.getProperty(figTitleId, "FontWeight", res).toString(), "bold");
@@ -572,7 +612,7 @@ bool projectSceneFigureToRenderState(const GraphicsScene &scene, NodeId figId,
         } else if (childCls == ClassId::TiledChartLayout) {
             const NodeId tlTitleId = scene.decorationId(cid, DecorationSlot::Title);
             if (out.superTitle.empty() && tlTitleId != kInvalidNodeId) {
-                out.superTitle = scene.getProperty(tlTitleId, "String", res).toString();
+                out.superTitle = detail::extractMultilineText(scene.getProperty(tlTitleId, "String", res));
                 if (!out.superTitle.empty()) {
                     const bool hasCustomFs = scene.peekExplicitProperty(tlTitleId, "FontSize") != nullptr;
                     const keel::f64 fs = hasCustomFs ? detail::bridgeFontSizeInPoints(scene, tlTitleId, figHeightPt, res)

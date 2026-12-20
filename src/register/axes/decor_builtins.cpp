@@ -149,7 +149,7 @@ void scene_text(keel::ArrayRef<Value> args, keel::usize nargout,
                 keel::String row(mr);
                 row.reserve(nc);
                 for (keel::usize c = 0; c < nc; ++c)
-                    row.push_back(static_cast<char>(sVal.data<char>()[r + c * nr] & 0x7Fu));
+                    row.push_back(sVal.data<char>()[r + c * nr]);
                 while (!row.empty() && row[row.size() - 1] == ' ')
                     row.pop_back();
                 return row;

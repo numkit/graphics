@@ -25,6 +25,7 @@ keel::f64 projected3dAxisPt(keel::f64 plotWPt, keel::f64 plotHPt,
                             keel::f64 azDeg, keel::f64 elDeg, char axisChar) noexcept;
 keel::Array<keel::f64> logTicks(keel::f64 mn, keel::f64 mx);
 keel::String tickLabel(keel::f64 v);
+keel::String decodeTexString(keel::StringRef src);
 
 using SvgImageEmbedder =
     keel::Function<keel::String(keel::ArrayRef<keel::u8>, keel::i32, keel::i32)>;

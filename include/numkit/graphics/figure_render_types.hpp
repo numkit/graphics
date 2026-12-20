@@ -59,6 +59,14 @@ enum class RenderHAlign : keel::u8 {
     Right,
 };
 
+enum class RenderVAlign : keel::u8 {
+    Top = 0,
+    Cap,
+    Middle,
+    Baseline,
+    Bottom,
+};
+
 struct RenderFontStyle {
     keel::String family;
     keel::f64 sizePt = 0.0; // <= 0 => inherit axes default
@@ -133,6 +141,11 @@ struct RenderDataset {
     bool fontBold = false;
     bool fontItalic = false;
     RenderHAlign halign = RenderHAlign::Left;
+    RenderVAlign valign = RenderVAlign::Middle;
+    keel::f64 textMargin = 3.0;
+    keel::f64 textRotation = 0.0;
+    bool textClip = false;
+    bool texInterpreter = true;
 
     // Raster image data (ImageIndexed: col-major 0..254, 255=NaN; ImageRgb: row-major RGBA)
     keel::Array<keel::u8> imagePixels;

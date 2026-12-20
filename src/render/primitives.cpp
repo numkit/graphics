@@ -267,6 +267,78 @@ keel::Array<TexRun> parseTexScriptRuns(keel::StringRef line)
     return runs;
 }
 
+struct MeasuredTextBlock {
+    keel::String decoded;
+    keel::Array<keel::Array<TexRun>> runs;
+    keel::Array<keel::Array<keel::f64>> runWidths;
+    keel::Array<keel::f64> lineWidths;
+    keel::f64 maxTw = 0.0;
+    keel::f64 baselineSubLift = 0.0;
+    keel::f64 capH = 0.0;
+    keel::f64 lineStep = 0.0;
+};
+
+bool measureTextBlock(keel::StringRef rawText, keel::f64 fontSizePx, bool bold, bool italic,
+                      keel::StringRef family, TextVAlign valign, MeasuredTextBlock &out,
+                      bool parseTex = true)
+{
+    if (rawText.empty()) return false;
+    out.decoded = parseTex ? decodeTexToUtf8(rawText) : keel::String::from(rawText);
+    if (out.decoded.empty()) return false;
+
+    const keel::StringRef src = out.decoded.as_ref();
+    out.capH = fontCapHeightPx(fontSizePx, bold, italic, family);
+    out.lineStep = fontSizePx * 1.32;
+    keel::usize pos = 0;
+    while (pos <= src.size()) {
+        const keel::usize nl = src.find('\n', pos);
+        keel::StringRef seg = (nl == keel::kInvalidIndex) ? src.substr(pos) : src.substr(pos, nl - pos);
+        if (!seg.empty() && seg.back() == '\r') seg = seg.substr(0, seg.size() - 1);
+        keel::Array<TexRun> runs;
+        if (parseTex) {
+            runs = parseTexScriptRuns(seg);
+        } else {
+            runs.push_back(TexRun{keel::String::from(seg), 0});
+        }
+        keel::Array<keel::f64> widths;
+        widths.reserve(runs.size());
+        keel::f64 tw = 0.0;
+        for (const TexRun &r : runs) {
+            const keel::f64 rfs = (r.script != 0) ? (fontSizePx * 0.72) : fontSizePx;
+            const keel::f64 rw = measureTextWidthPx(r.text, rfs, bold, italic, family);
+            widths.push_back(rw);
+            tw += rw;
+        }
+        out.maxTw = keel::max(out.maxTw, tw);
+        out.runs.push_back(keel::move(runs));
+        out.runWidths.push_back(keel::move(widths));
+        out.lineWidths.push_back(tw);
+        if (nl == keel::kInvalidIndex) break;
+        pos = nl + 1;
+    }
+    if (out.runs.empty()) return false;
+    if (parseTex && valign == TextVAlign::Baseline) {
+        for (const TexRun &r : out.runs.back()) {
+            if (r.script < 0) { out.baselineSubLift = out.capH * 0.30; break; }
+        }
+    }
+    return true;
+}
+
+keel::f64 textLineOffset(keel::usize li, keel::usize nLinesU, TextVAlign valign,
+                         keel::f64 lineStep, keel::f64 baselineSubLift) noexcept
+{
+    keel::f64 lineOff = -baselineSubLift;
+    if (nLinesU > 1) {
+        const keel::f64 nLines = keel::as<keel::f64>(nLinesU);
+        const keel::f64 idxF = keel::as<keel::f64>(li);
+        if (valign == TextVAlign::Baseline) lineOff += -(nLines - 1.0 - idxF) * lineStep;
+        else if (valign == TextVAlign::Top) lineOff += idxF * lineStep;
+        else lineOff += (idxF - 0.5 * (nLines - 1.0)) * lineStep;
+    }
+    return lineOff;
+}
+
 } // anonymous namespace
 
 keel::f64 addAlignedText(keel::Array<Cmd> &out, keel::StringRef rawText,
@@ -275,132 +347,167 @@ keel::f64 addAlignedText(keel::Array<Cmd> &out, keel::StringRef rawText,
                          RenderHAlign halign, TextVAlign valign,
                          bool rot90, bool bold, keel::StringRef family, bool italic)
 {
-    if (rawText.empty()) return 0.0;
-    keel::String decoded = decodeTexToUtf8(rawText);
-    if (decoded.empty()) return 0.0;
-
-    // Split on '\n' to support multiline titles, labels, and text() annotations.
-    keel::Array<keel::StringRef> lines;
-    keel::usize pos = 0;
-    while (pos <= decoded.size()) {
-        const keel::usize nl = decoded.find('\n', pos);
-        keel::StringRef seg = (nl == keel::kInvalidIndex)
-                                  ? decoded.substr(pos)
-                                  : decoded.substr(pos, nl - pos);
-        if (!seg.empty() && seg.back() == '\r')
-            seg = seg.substr(0, seg.size() - 1);
-        lines.push_back(seg);
-        if (nl == keel::kInvalidIndex)
-            break;
-        pos = nl + 1;
-    }
-    if (lines.empty())
+    MeasuredTextBlock mb;
+    if (!measureTextBlock(rawText, fontSizePx, bold, italic, family, valign, mb))
         return 0.0;
 
-    const keel::f64 capH = fontCapHeightPx(fontSizePx, bold, italic, family);
-    const keel::f64 lineStep = fontSizePx * 1.32;
-    const keel::f64 nLines = keel::as<keel::f64>(lines.size());
-    keel::f64 maxTw = 0.0;
-
-    // When Baseline-aligned, lift the block if the bottom line has a subscript
-    // so the subscript descent does not intrude into the margin below.
-    keel::f64 baselineSubLift = 0.0;
-    if (valign == TextVAlign::Baseline) {
-        const keel::Array<TexRun> lastRuns = parseTexScriptRuns(lines.back());
-        for (const TexRun &r : lastRuns) {
-            if (r.script < 0) {
-                baselineSubLift = capH * 0.30;
-                break;
-            }
-        }
-    }
-
-    for (keel::usize li = 0; li < lines.size(); ++li) {
-        const keel::Array<TexRun> runs = parseTexScriptRuns(lines[li]);
-        if (runs.empty())
-            continue;
-
-        keel::Array<keel::f64> runWidths;
-        runWidths.reserve(runs.size());
-        keel::f64 tw = 0.0;
-        for (const TexRun &r : runs) {
-            const keel::f64 rfs = (r.script != 0) ? (fontSizePx * 0.72) : fontSizePx;
-            const keel::f64 rw = measureTextWidthPx(r.text, rfs, bold, italic, family);
-            runWidths.push_back(rw);
-            tw += rw;
-        }
-        if (tw > maxTw)
-            maxTw = tw;
-
-        keel::f64 lineOff = -baselineSubLift;
-        if (lines.size() > 1) {
-            const keel::f64 idxF = keel::as<keel::f64>(li);
-            if (valign == TextVAlign::Baseline)
-                lineOff += -(nLines - 1.0 - idxF) * lineStep;
-            else if (valign == TextVAlign::Top)
-                lineOff += idxF * lineStep;
-            else
-                lineOff += (idxF - 0.5 * (nLines - 1.0)) * lineStep;
-        }
+    for (keel::usize li = 0; li < mb.runs.size(); ++li) {
+        const auto &runs = mb.runs[li];
+        if (runs.empty()) continue;
+        const keel::f64 tw = mb.lineWidths[li];
+        const keel::f64 lineOff = textLineOffset(li, mb.runs.size(), valign, mb.lineStep, mb.baselineSubLift);
 
         keel::f64 x = anchorX, y = anchorY;
         if (!rot90) {
             if (halign == RenderHAlign::Center) x -= tw * 0.5;
             else if (halign == RenderHAlign::Right) x -= tw;
-            if (valign == TextVAlign::Top) y += capH;
-            else if (valign == TextVAlign::Middle) y += capH * 0.36;
+            if (valign == TextVAlign::Top) y += mb.capH;
+            else if (valign == TextVAlign::Middle) y += mb.capH * 0.36;
             y += lineOff;
-
-            keel::f64 pen = 0.0;
-            for (keel::usize ri = 0; ri < runs.size(); ++ri) {
-                const TexRun &r = runs[ri];
-                const keel::f64 rfs = (r.script != 0) ? (fontSizePx * 0.72) : fontSizePx;
-                const keel::f64 dy = (r.script > 0) ? (-capH * 0.44)
-                                   : (r.script < 0) ? (capH * 0.28) : 0.0;
-                Cmd cmd;
-                cmd.kind = Cmd::Kind::Text;
-                cmd.text = r.text.clone();
-                cmd.x = x + pen;
-                cmd.y = y + dy;
-                cmd.fontSize = rfs;
-                cmd.color = color;
-                cmd.rot90 = false;
-                cmd.rotDeg = 0.0;
-                cmd.bold = bold;
-                cmd.italic = italic;
-                cmd.fontFamily = keel::String::from(family);
-                out.push_back(keel::move(cmd));
-                pen += runWidths[ri];
-            }
         } else {
             if (halign == RenderHAlign::Center) y += tw * 0.5;
             else if (halign == RenderHAlign::Right) y += tw;
             x += lineOff;
+        }
 
-            keel::f64 pen = 0.0;
-            for (keel::usize ri = 0; ri < runs.size(); ++ri) {
-                const TexRun &r = runs[ri];
-                const keel::f64 rfs = (r.script != 0) ? (fontSizePx * 0.72) : fontSizePx;
-                const keel::f64 dx = (r.script > 0) ? (-capH * 0.44)
-                                   : (r.script < 0) ? (capH * 0.28) : 0.0;
-                Cmd cmd;
-                cmd.kind = Cmd::Kind::Text;
-                cmd.text = r.text.clone();
-                cmd.x = x + dx;
-                cmd.y = y - pen;
-                cmd.fontSize = rfs;
-                cmd.color = color;
-                cmd.rot90 = true;
-                cmd.rotDeg = 90.0;
-                cmd.bold = bold;
-                cmd.italic = italic;
-                cmd.fontFamily = keel::String::from(family);
-                out.push_back(keel::move(cmd));
-                pen += runWidths[ri];
+        keel::f64 pen = 0.0;
+        for (keel::usize ri = 0; ri < runs.size(); ++ri) {
+            const TexRun &r = runs[ri];
+            const keel::f64 rfs = (r.script != 0) ? (fontSizePx * 0.72) : fontSizePx;
+            const keel::f64 off = (r.script > 0) ? (-mb.capH * 0.44) : (r.script < 0) ? (mb.capH * 0.28) : 0.0;
+            Cmd cmd;
+            cmd.kind = Cmd::Kind::Text;
+            cmd.text = r.text.clone();
+            cmd.x = rot90 ? (x + off) : (x + pen);
+            cmd.y = rot90 ? (y - pen) : (y + off);
+            cmd.fontSize = rfs;
+            cmd.color = color;
+            cmd.rot90 = rot90;
+            cmd.rotDeg = rot90 ? 90.0 : 0.0;
+            cmd.bold = bold;
+            cmd.italic = italic;
+            cmd.fontFamily = keel::String::from(family);
+            out.push_back(keel::move(cmd));
+            pen += mb.runWidths[li][ri];
+        }
+    }
+    return mb.maxTw;
+}
+
+void renderTextDatasetAtScreenPt(const RenderAxes &ax, const RenderDataset &ds,
+                                 keel::f64 anchorX, keel::f64 anchorY,
+                                 const Rect &clipPlot, keel::f64 ptToPx,
+                                 keel::Array<Cmd> &out)
+{
+    if (ds.label.empty() || !keel::is_finite(anchorX) || !keel::is_finite(anchorY)) return;
+    if (ds.textClip && (anchorX < clipPlot.x0 || anchorX > clipPlot.x1
+                        || anchorY < clipPlot.y0 || anchorY > clipPlot.y1))
+        return;
+
+    const keel::StringRef tFam = !ds.fontName.empty() ? ds.fontName.as_ref() : ax.fontName.as_ref();
+    const TextVAlign tv = (ds.valign == RenderVAlign::Top || ds.valign == RenderVAlign::Cap)
+                              ? TextVAlign::Top
+                              : ((ds.valign == RenderVAlign::Baseline || ds.valign == RenderVAlign::Bottom)
+                                     ? TextVAlign::Baseline
+                                     : TextVAlign::Middle);
+    const keel::f64 fontSizePx = ds.fontSize * ptToPx;
+    const bool drawFill = ds.hasFaceColor && !ds.faceNone;
+    const bool drawEdge = ds.hasEdgeColor && !ds.edgeNone && ds.lineStyle != RenderLineStyle::None;
+    const bool rotated = keel::abs(ds.textRotation) > 1e-3;
+    if (ds.texInterpreter && !drawFill && !drawEdge && !rotated) {
+        addAlignedText(out, ds.label, anchorX, anchorY, fontSizePx, ds.color,
+                       ds.halign, tv, false, ds.fontBold, tFam, ds.fontItalic);
+        return;
+    }
+
+    MeasuredTextBlock mb;
+    if (!measureTextBlock(ds.label, fontSizePx, ds.fontBold, ds.fontItalic, tFam, tv, mb, ds.texInterpreter))
+        return;
+
+    const keel::f64 nLines = keel::as<keel::f64>(mb.runs.size());
+    const keel::f64 rad = rotated ? (ds.textRotation * (keel::kPi / 180.0)) : 0.0;
+    const keel::f64 cs = keel::cos(rad), sn = keel::sin(rad);
+    auto rotX = [&](keel::f64 u, keel::f64 v) noexcept { return anchorX + u * cs + v * sn; };
+    auto rotY = [&](keel::f64 u, keel::f64 v) noexcept { return anchorY - u * sn + v * cs; };
+
+    if (drawFill || drawEdge) {
+        const keel::f64 pad = keel::max(0.0, ds.textMargin) * ptToPx;
+        const keel::f64 u0 = (ds.halign == RenderHAlign::Center) ? (-0.5 * mb.maxTw)
+                           : (ds.halign == RenderHAlign::Right) ? (-mb.maxTw) : 0.0;
+        const keel::f64 u1 = u0 + mb.maxTw;
+        keel::f64 v0 = 0.0, v1 = 0.0;
+        if (tv == TextVAlign::Top) {
+            v0 = 0.0; v1 = (nLines - 1.0) * mb.lineStep + mb.capH * 1.28;
+        } else if (tv == TextVAlign::Middle) {
+            const keel::f64 halfH = 0.5 * (nLines - 1.0) * mb.lineStep + mb.capH * 0.64;
+            v0 = -halfH; v1 = halfH;
+        } else {
+            v0 = -mb.baselineSubLift - (nLines - 1.0) * mb.lineStep - mb.capH;
+            v1 = mb.capH * 0.28;
+        }
+        const keel::f64 bu0 = u0 - pad, bu1 = u1 + pad, bv0 = v0 - pad, bv1 = v1 + pad;
+        const keel::f64 ew = keel::max(0.75, (ds.lineWidth > 0.0 ? ds.lineWidth : 0.5) * ptToPx);
+        if (!rotated) {
+            if (drawFill) addRectPoly(out, anchorX + bu0, anchorY + bv0, anchorX + bu1, anchorY + bv1, ds.faceColor, true);
+            if (drawEdge) addRectLine(out, anchorX + bu0, anchorY + bv0, anchorX + bu1, anchorY + bv1, ds.edgeColor, ew, ds.lineStyle);
+        } else {
+            const keel::f64 fx[4] = {rotX(bu0, bv0), rotX(bu1, bv0), rotX(bu1, bv1), rotX(bu0, bv1)};
+            const keel::f64 fy[4] = {rotY(bu0, bv0), rotY(bu1, bv0), rotY(bu1, bv1), rotY(bu0, bv1)};
+            if (drawFill) addPoly(out, fx, fy, ds.faceColor, true);
+            if (drawEdge) {
+                const keel::f64 lx[5] = {fx[0], fx[1], fx[2], fx[3], fx[0]};
+                const keel::f64 ly[5] = {fy[0], fy[1], fy[2], fy[3], fy[0]};
+                addLine(out, lx, ly, ds.edgeColor, ew, ds.lineStyle);
             }
         }
     }
-    return maxTw;
+
+    if (ds.texInterpreter && !rotated) {
+        addAlignedText(out, ds.label, anchorX, anchorY, fontSizePx, ds.color,
+                       ds.halign, tv, false, ds.fontBold, tFam, ds.fontItalic);
+        return;
+    }
+
+    const bool is90 = rotated && (keel::abs(ds.textRotation - 90.0) < 1e-3);
+    for (keel::usize li = 0; li < mb.runs.size(); ++li) {
+        const auto &runs = mb.runs[li];
+        if (runs.empty()) continue;
+        const keel::f64 lineOff = textLineOffset(li, mb.runs.size(), tv, mb.lineStep, mb.baselineSubLift);
+        const keel::f64 lu0 = (ds.halign == RenderHAlign::Center) ? (-0.5 * mb.lineWidths[li])
+                            : (ds.halign == RenderHAlign::Right) ? (-mb.lineWidths[li]) : 0.0;
+        const keel::f64 lv0 = ((tv == TextVAlign::Top) ? mb.capH
+                             : (tv == TextVAlign::Middle) ? (mb.capH * 0.36) : 0.0) + lineOff;
+        keel::f64 pen = 0.0;
+        for (keel::usize ri = 0; ri < runs.size(); ++ri) {
+            const TexRun &r = runs[ri];
+            const keel::f64 rfs = (r.script != 0) ? (fontSizePx * 0.72) : fontSizePx;
+            const keel::f64 dy = (r.script > 0) ? (-mb.capH * 0.44) : (r.script < 0) ? (mb.capH * 0.28) : 0.0;
+            Cmd cmd;
+            cmd.kind = Cmd::Kind::Text;
+            cmd.text = r.text.clone();
+            cmd.x = rotated ? rotX(lu0 + pen, lv0 + dy) : (anchorX + lu0 + pen);
+            cmd.y = rotated ? rotY(lu0 + pen, lv0 + dy) : (anchorY + lv0 + dy);
+            cmd.fontSize = rfs;
+            cmd.color = ds.color;
+            cmd.rot90 = is90;
+            cmd.rotDeg = rotated ? ds.textRotation : 0.0;
+            cmd.bold = ds.fontBold;
+            cmd.italic = ds.fontItalic;
+            cmd.fontFamily = keel::String::from(tFam);
+            out.push_back(keel::move(cmd));
+            pen += mb.runWidths[li][ri];
+        }
+    }
+}
+
+void renderTextDataset(const RenderAxes &ax, const RenderDataset &ds,
+                       const PlotTransform &tf, keel::f64 ptToPx,
+                       keel::Array<Cmd> &out)
+{
+    if (ds.x.empty() || ds.y.empty()) return;
+    const bool rightY = ax.yyEnabled && ds.rightYAxis;
+    if (!validPoint(tf, rightY, ds.x[0], ds.y[0])) return;
+    renderTextDatasetAtScreenPt(ax, ds, tf.X(ds.x[0]), tf.Ys(ds.y[0], rightY), tf.plot, ptToPx, out);
 }
 
 void renderTitleAndSubtitle(const RenderAxes &ax, const Rect &plot,

@@ -345,7 +345,8 @@ bool GraphicsScene::Impl::scanAxesDataBounds(NodeId axId, GraphicsNode &ax,
                 if (!anyY) { ymin = lo; ymax = hi; anyY = true; }
                 else { ymin = keel::min(ymin, lo); ymax = keel::max(ymax, hi); }
             }
-            if (needC && cd) scanNumericBounds(*cd, cmin, cmax, anyC);
+            if (needC && cd && !(cd->dims().ndim() >= 3 && cd->dims().dim(2) == 3))
+                scanNumericBounds(*cd, cmin, cmax, anyC);
             continue;
         }
         hasNonImage = true;

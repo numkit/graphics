@@ -15,7 +15,7 @@ void renderPolarAxes(const RenderAxes &ax, const Rect &plot,
 {
     keel::f64 rlo = 0.0, rhi = 0.0;
     for (const auto &ds : ax.datasets) {
-        if (!ds.visible)
+        if (!ds.visible || ds.kind == RenderChartKind::Text)
             continue;
         for (keel::f64 rv : ds.y) {
             if (keel::is_finite(rv))
@@ -130,6 +130,14 @@ void renderPolarAxes(const RenderAxes &ax, const Rect &plot,
         const keel::usize n = keel::min(ds.x.size(), ds.y.size());
         if (n == 0)
             continue;
+        if (ds.kind == RenderChartKind::Text) {
+            if (keel::is_finite(ds.x[0]) && keel::is_finite(ds.y[0])) {
+                keel::f64 px = 0.0, py = 0.0;
+                polarPt(ds.x[0], ds.y[0], px, py);
+                renderTextDatasetAtScreenPt(ax, ds, px, py, Rect{cx - R, cy - R, cx + R, cy + R}, ptToPx, out);
+            }
+            continue;
+        }
         const RenderRgb col = ds.hasColor ? ds.color : seriesPalette()[pIdx % seriesPalette().size()];
         ++pIdx;
         const keel::f64 lwPts = ds.lineWidth > 0.0 ? ds.lineWidth : 1.2;
@@ -545,6 +553,15 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
                 add3dSeg(ds.x[k], ds.y[k], ds.z[k], ds.x[k + 1], ds.y[k + 1], ds.z[k + 1], zColor(ds.z[k]), lw);
             }
         }
+    }
+
+    for (const auto &ds : ax.datasets) {
+        if (!ds.visible || ds.kind != RenderChartKind::Text || ds.x.empty() || ds.y.empty()) continue;
+        const keel::f64 zv = ds.z.empty() ? 0.0 : ds.z[0];
+        if (!keel::is_finite(ds.x[0]) || !keel::is_finite(ds.y[0]) || !keel::is_finite(zv)) continue;
+        keel::f64 px = 0.0, py = 0.0;
+        projPx(ds.x[0], ds.y[0], zv, px, py);
+        renderTextDatasetAtScreenPt(ax, ds, px, py, plot, ptToPx, out);
     }
 
     // 4. 3D Front Rulers, Tick Marks, Tick Labels, Axis Labels, and Box='on' Front Edges.

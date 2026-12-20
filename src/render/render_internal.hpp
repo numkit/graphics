@@ -270,62 +270,39 @@ inline void addRectPoly(keel::Array<Cmd> &out, keel::f64 x0, keel::f64 y0,
     const keel::f64 ys[4] = {y0, y0, y1, y1};
     addPoly(out, xs, ys, c, fill);
 }
-void addMarker(keel::Array<Cmd> &out, keel::f64 x, keel::f64 y, keel::f64 size,
-               RenderRgb edgeColor, keel::StringRef kind, bool hasFill = false,
-               RenderRgb fillColor = RenderRgb(0, 0, 0), bool noEdge = false,
-               keel::f64 strokeW = 1.4);
-keel::f64 addAlignedText(keel::Array<Cmd> &out, keel::StringRef rawText,
-                         keel::f64 anchorX, keel::f64 anchorY,
-                         keel::f64 fontSizePx, RenderRgb color,
-                         RenderHAlign halign = RenderHAlign::Left,
-                         TextVAlign valign = TextVAlign::Baseline,
-                         bool rot90 = false, bool bold = false,
+void addMarker(keel::Array<Cmd> &out, keel::f64 x, keel::f64 y, keel::f64 size, RenderRgb edgeColor,
+               keel::StringRef kind, bool hasFill = false, RenderRgb fillColor = RenderRgb(0, 0, 0),
+               bool noEdge = false, keel::f64 strokeW = 1.4);
+keel::f64 addAlignedText(keel::Array<Cmd> &out, keel::StringRef rawText, keel::f64 anchorX, keel::f64 anchorY,
+                         keel::f64 fontSizePx, RenderRgb color, RenderHAlign halign = RenderHAlign::Left,
+                         TextVAlign valign = TextVAlign::Baseline, bool rot90 = false, bool bold = false,
                          keel::StringRef family = "", bool italic = false);
-void renderTitleAndSubtitle(const RenderAxes &ax, const Rect &plot,
-                            keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
-void renderLegend(const RenderAxes &ax, const Rect &plot,
-                  keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
-
+void renderTextDatasetAtScreenPt(const RenderAxes &ax, const RenderDataset &ds, keel::f64 anchorX,
+                                 keel::f64 anchorY, const Rect &clipPlot, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderTextDataset(const RenderAxes &ax, const RenderDataset &ds, const PlotTransform &tf, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderTitleAndSubtitle(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderLegend(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
 
 // ── Ticks, contour, chrome, and annotation helpers ───────────────────
-inline bool validPoint(const PlotTransform &tf, bool rightY, keel::f64 xv, keel::f64 yv) noexcept
-{
-    if (!keel::is_finite(xv) || !keel::is_finite(yv))
-        return false;
-    if (tf.xr.log && !(xv > 0.0))
-        return false;
-    if (tf.yRange(rightY).log && !(yv > 0.0))
-        return false;
-    return true;
+inline bool validPoint(const PlotTransform &tf, bool rightY, keel::f64 xv, keel::f64 yv) noexcept {
+    if (!keel::is_finite(xv) || !keel::is_finite(yv)) return false;
+    if (tf.xr.log && !(xv > 0.0)) return false;
+    return !(tf.yRange(rightY).log && !(yv > 0.0));
 }
 keel::String formatTickSpec(keel::StringRef fmt, keel::f64 v);
 void dataRange(keel::ArrayRef<keel::f64> v, keel::f64 &lo, keel::f64 &hi) noexcept;
-void imageEdges(keel::ArrayRef<keel::f64> v, keel::usize cells,
-                keel::f64 &e0, keel::f64 &e1, keel::f64 &pad) noexcept;
+void imageEdges(keel::ArrayRef<keel::f64> v, keel::usize cells, keel::f64 &e0, keel::f64 &e1, keel::f64 &pad) noexcept;
 keel::Array<keel::f64> minorTickPositions(const AxisRange &ar, keel::ArrayRef<keel::f64> major);
-void renderContourDataset(const RenderAxes &ax, const RenderDataset &ds,
-                          const PlotTransform &tf, keel::f64 lw,
-                          keel::Array<Cmd> &out);
-void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSide,
-                    keel::f64 rightXTickOverhangPx,
-                    keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
-void renderAxesGrid(const RenderAxes &ax, const PlotTransform &tf,
-                    keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty,
-                    keel::f64 uiScale, keel::Array<Cmd> &out);
-void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
-                      keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty,
-                      bool has3d, keel::f64 uiScale, keel::f64 ptToPx,
-                      keel::Array<Cmd> &out);
-void renderFigureAnnotations(const FigureState &fig, keel::i32 W, keel::i32 H,
-                             keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderContourDataset(const RenderAxes &ax, const RenderDataset &ds, const PlotTransform &tf, keel::f64 lw, keel::Array<Cmd> &out);
+void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSide, keel::f64 rightXTickOverhangPx, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderAxesGrid(const RenderAxes &ax, const PlotTransform &tf, keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty, keel::f64 uiScale, keel::Array<Cmd> &out);
+void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf, keel::ArrayRef<keel::f64> tx, keel::ArrayRef<keel::f64> ty, bool has3d, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderFigureAnnotations(const FigureState &fig, keel::i32 W, keel::i32 H, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
 
 // ── Specialized renderers ────────────────────────────────────────────
-void render2dSeries(const RenderAxes &ax, const PlotTransform &tf,
-                    keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
-void renderPolarAxes(const RenderAxes &ax, const Rect &plot,
-                     keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
-void render3dContent(const RenderAxes &ax, const Rect &plot,
-                     keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void render2dSeries(const RenderAxes &ax, const PlotTransform &tf, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void renderPolarAxes(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
 
 // ── Top-level display-list entry point ───────────────────────────────
 keel::Array<Cmd> buildFigureDisplayList(const FigureState &fig, keel::i32 W, keel::i32 H);

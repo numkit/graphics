@@ -271,13 +271,12 @@ void renderCartesianAxes(const RenderAxes &ax, Rect box, bool directPlotRect,
         render3dContent(ax, tf.plot, uiScale, ptToPx, out);
     render2dSeries(ax, tf, uiScale, ptToPx, out);
 
-    for (const auto &ds : ax.datasets) {
-        if (!ds.visible || ds.kind != RenderChartKind::Text || ds.x.empty() || ds.y.empty())
-            continue;
-        const keel::StringRef tFam = !ds.fontName.empty() ? ds.fontName.as_ref() : ax.fontName.as_ref();
-        addAlignedText(out, ds.label, tf.X(ds.x[0]), tf.Y(ds.y[0]),
-                       ds.fontSize * ptToPx, ds.color,
-                       ds.halign, TextVAlign::Middle, false, ds.fontBold, tFam, ds.fontItalic);
+    if (!has3d) {
+        for (const auto &ds : ax.datasets) {
+            if (!ds.visible || ds.kind != RenderChartKind::Text)
+                continue;
+            renderTextDataset(ax, ds, tf, ptToPx, out);
+        }
     }
 
     renderAxesChrome(ax, tf, tx.as_ref(), ty.as_ref(), has3d, uiScale, ptToPx, out);

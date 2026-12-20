@@ -391,8 +391,12 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
                 const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(pos, scratch);
                 ds.x.push_back(pv[0]);
                 ds.y.push_back(pv[1]);
+                if (pv.size() >= 3)
+                    ds.z.push_back(pv[2]);
             }
-            ds.label = scene.getProperty(cid, "String", mr).toString();
+            ds.label = extractMultilineText(scene.getProperty(cid, "String", mr));
+            if (scene.hasProperty(cid, "Interpreter"))
+                ds.texInterpreter = !asciiEqualNoCase(scene.getProperty(cid, "Interpreter", mr).toString(), "none");
             ds.fontSize = bridgeFontSizeInPoints(scene, cid, axHeightPt, mr);
             if (scene.hasProperty(cid, "FontName"))
                 ds.fontName = scene.getProperty(cid, "FontName", mr).toString();
@@ -406,6 +410,43 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
                 else if (asciiEqualNoCase(ha, "right")) ds.halign = RenderHAlign::Right;
                 else ds.halign = RenderHAlign::Left;
             }
+            if (scene.hasProperty(cid, "VerticalAlignment")) {
+                const keel::String va = scene.getProperty(cid, "VerticalAlignment", mr).toString();
+                if (asciiEqualNoCase(va, "top")) ds.valign = RenderVAlign::Top;
+                else if (asciiEqualNoCase(va, "cap")) ds.valign = RenderVAlign::Cap;
+                else if (asciiEqualNoCase(va, "baseline")) ds.valign = RenderVAlign::Baseline;
+                else if (asciiEqualNoCase(va, "bottom")) ds.valign = RenderVAlign::Bottom;
+                else ds.valign = RenderVAlign::Middle;
+            }
+            if (scene.hasProperty(cid, "BackgroundColor")) {
+                const Value bg = scene.getProperty(cid, "BackgroundColor", mr);
+                RenderRgb bgCol;
+                if (extractRgb(bg, bgCol)) {
+                    ds.faceColor = bgCol;
+                    ds.hasFaceColor = true;
+                    ds.faceNone = false;
+                } else {
+                    ds.faceNone = true;
+                }
+            }
+            if (scene.hasProperty(cid, "Margin")) {
+                const Value mg = scene.getProperty(cid, "Margin", mr);
+                if (mg.isScalar()) {
+                    const keel::f64 mv = mg.toScalar();
+                    if (keel::is_finite(mv) && mv >= 0.0)
+                        ds.textMargin = mv;
+                }
+            }
+            if (scene.hasProperty(cid, "Rotation")) {
+                const Value rot = scene.getProperty(cid, "Rotation", mr);
+                if (rot.isScalar()) {
+                    const keel::f64 rv = rot.toScalar();
+                    if (keel::is_finite(rv))
+                        ds.textRotation = rv;
+                }
+            }
+            if (scene.hasProperty(cid, "Clipping"))
+                ds.textClip = asciiEqualNoCase(scene.getProperty(cid, "Clipping", mr).toString(), "on");
             if (!ds.hasColor)
                 ds.color = RenderRgb(0, 0, 0);
             break;
