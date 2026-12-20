@@ -49,7 +49,8 @@ NodeId GraphicsScene::prepareAxesForPlot(NodeId axId, bool resetIfReplace, bool 
 {
     const NodeId target = (axId != kInvalidNodeId && impl_->findNode(axId) != nullptr)
                               ? axId : ensureCurrentAxes();
-    if (resetIfReplace && !isHoldOn(target)) {
+    const keel::String np = getProperty(target, "NextPlot", impl_->mr_).toString();
+    if (resetIfReplace && !asciiEqualNoCase(np, "add")) {
         const GraphicsNode *axCur = impl_->findNode(target);
         if (axCur && axCur->classId == ClassId::Axes && axCur->yAxisRightId != kInvalidNodeId) {
             // Dual-Y axes: only clear children on the active side so the opposite side persists.
@@ -59,24 +60,13 @@ NodeId GraphicsScene::prepareAxesForPlot(NodeId axId, bool resetIfReplace, bool 
                 if (const GraphicsNode *cn = impl_->findNode(cid); cn && cn->rulerAxis == activeSide)
                     deleteNode(cid, true);
             }
+        } else if (asciiEqualNoCase(np, "replacechildren")) {
+            clearAxes(target, /*resetProps=*/false);
         } else {
-            clearAxes(target, false);
-            if (GraphicsNode *ax = impl_->findNode(target)) {
-                ax->props.remove("XLim");
-                ax->props.remove("YLim");
-                ax->props.remove("ZLim");
-                ax->props.remove("CLim");
-                ax->props.put(keel::String::from("XLimMode", impl_->mr_), Value::fromString("auto", impl_->mr_));
-                ax->props.put(keel::String::from("YLimMode", impl_->mr_), Value::fromString("auto", impl_->mr_));
-                ax->props.put(keel::String::from("ZLimMode", impl_->mr_), Value::fromString("auto", impl_->mr_));
-                ax->props.put(keel::String::from("CLimMode", impl_->mr_), Value::fromString("auto", impl_->mr_));
-                ax->props.put(keel::String::from("XTickMode", impl_->mr_), Value::fromString("auto", impl_->mr_));
-                ax->props.put(keel::String::from("YTickMode", impl_->mr_), Value::fromString("auto", impl_->mr_));
-                ax->props.put(keel::String::from("ZTickMode", impl_->mr_), Value::fromString("auto", impl_->mr_));
-                if (ax->classId == ClassId::Axes) {
-                    ax->props.put(keel::String::from("Box", impl_->mr_),
-                                  Value::fromString(is3D ? "off" : "on", impl_->mr_));
-                }
+            clearAxes(target, /*resetProps=*/true);
+            if (GraphicsNode *ax = impl_->findNode(target); ax && ax->classId == ClassId::Axes) {
+                ax->props.put(keel::String::from("Box", impl_->mr_),
+                              Value::fromString(is3D ? "off" : "on", impl_->mr_));
             }
         }
     }

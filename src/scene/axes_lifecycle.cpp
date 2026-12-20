@@ -272,14 +272,83 @@ void GraphicsScene::clearAxes(NodeId axId, bool resetProps)
         a2->version = impl_->generation_ + 1;
     }
     if (resetProps) {
-        resetNode(axId);
-        // Also clear label strings on reset.
-        if (const GraphicsNode *a3 = impl_->findNode(axId)) {
-            for (NodeId lid : {a3->titleId, a3->subtitleId, a3->xLabelId, a3->yLabelId, a3->zLabelId}) {
-                if (GraphicsNode *ln = impl_->findNode(lid))
-                    ln->props.remove("String");
-            }
+        NodeId oldLegend = kInvalidNodeId;
+        NodeId oldColorBar = kInvalidNodeId;
+        if (const GraphicsNode *aCur = impl_->findNode(axId)) {
+            oldLegend = aCur->legendId;
+            oldColorBar = aCur->colorBarId;
         }
+        if (oldLegend != kInvalidNodeId && impl_->findNode(oldLegend) != nullptr)
+            deleteNode(oldLegend, /*force=*/true);
+        if (oldColorBar != kInvalidNodeId && impl_->findNode(oldColorBar) != nullptr)
+            deleteNode(oldColorBar, /*force=*/true);
+
+        resetNode(axId);
+        GraphicsNode *a3 = impl_->findNode(axId);
+        if (!a3)
+            return;
+        a3->fontSizeManual = false;
+        a3->fontWeightManual = false;
+        a3->fontNameManual = false;
+
+        const bool isCartAxes = (a3->classId == ClassId::Axes);
+        const NodeId tId = a3->titleId, sId = a3->subtitleId;
+        const NodeId xlId = a3->xLabelId, ylId = a3->yLabelId, yrlId = a3->yLabelRightId, zlId = a3->zLabelId;
+        const NodeId xrId = a3->xAxisId, yrId = a3->yAxisId, zrId = a3->zAxisId;
+
+        const keel::f64 axFsPt = fontSizeInPoints(axId, impl_->mr_);
+        const Value axFn = getProperty(axId, "FontName", impl_->mr_);
+        const Value axFw = getProperty(axId, "FontWeight", impl_->mr_);
+        const Value axFa = getProperty(axId, "FontAngle", impl_->mr_);
+        const keel::f64 tMult = getProperty(axId, "TitleFontSizeMultiplier", impl_->mr_).toScalar();
+        const Value tFw = getProperty(axId, "TitleFontWeight", impl_->mr_);
+        const Value sFw = getProperty(axId, "SubtitleFontWeight", impl_->mr_);
+        const keel::f64 lMult = isCartAxes ? getProperty(axId, "LabelFontSizeMultiplier", impl_->mr_).toScalar() : 1.1;
+
+        auto resetDecorText = [&](NodeId tid, keel::f64 mult, const Value &fwVal) {
+            if (tid == kInvalidNodeId || impl_->findNode(tid) == nullptr)
+                return;
+            resetNode(tid);
+            if (GraphicsNode *tn = impl_->findNode(tid)) {
+                tn->ownerAxesId = axId;
+                tn->parentId = axId;
+                tn->fontSizeManual = false;
+                tn->fontWeightManual = false;
+                tn->fontNameManual = false;
+                tn->props.put(keel::String::from("FontSize", impl_->mr_),
+                              Value::scalar(axFsPt * (mult > 0.0 ? mult : 1.1), impl_->mr_));
+                tn->props.put(keel::String::from("FontName", impl_->mr_), axFn);
+                tn->props.put(keel::String::from("FontWeight", impl_->mr_), fwVal);
+                tn->props.put(keel::String::from("FontAngle", impl_->mr_), axFa);
+            }
+        };
+        auto resetDecorRuler = [&](NodeId rid) {
+            GraphicsNode *rn0 = (rid != kInvalidNodeId) ? impl_->findNode(rid) : nullptr;
+            if (!rn0)
+                return;
+            const char axisCh = rn0->rulerAxis;
+            const NodeId lblId = rn0->xLabelId;
+            resetNode(rid);
+            if (GraphicsNode *rn = impl_->findNode(rid)) {
+                rn->ownerAxesId = axId;
+                rn->rulerAxis = axisCh;
+                rn->xLabelId = lblId;
+                rn->props.put(keel::String::from("FontSize", impl_->mr_), Value::scalar(axFsPt, impl_->mr_));
+                rn->props.put(keel::String::from("FontName", impl_->mr_), axFn);
+                rn->props.put(keel::String::from("FontWeight", impl_->mr_), axFw);
+                rn->props.put(keel::String::from("FontAngle", impl_->mr_), axFa);
+            }
+        };
+
+        resetDecorText(tId, tMult, tFw);
+        resetDecorText(sId, tMult, sFw);
+        resetDecorText(xlId, lMult, axFw);
+        resetDecorText(ylId, lMult, axFw);
+        resetDecorText(yrlId, lMult, axFw);
+        resetDecorText(zlId, lMult, axFw);
+        resetDecorRuler(xrId);
+        resetDecorRuler(yrId);
+        resetDecorRuler(zrId);
     }
 }
 
@@ -308,7 +377,7 @@ bool GraphicsScene::isHoldOn(NodeId axId) const noexcept
         return false;
     const Value np = getProperty(axId, "NextPlot", impl_->mr_);
     const keel::String s = np.toString();
-    return asciiEqualNoCase(s, "add") || asciiEqualNoCase(s, "replacechildren");
+    return asciiEqualNoCase(s, "add");
 }
 
 void GraphicsScene::setYYAxisSide(NodeId axId, bool rightSide)

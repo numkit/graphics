@@ -256,3 +256,50 @@ TEST(GraphicsCppApiTest, MultilineCellInterpreterNonePolarAnd3DText)
     const keel::String pSvg = nf::renderFigureSvg(pState, 320, 240);
     EXPECT_NE(pSvg.find(">P<"), keel::kInvalidIndex);
 }
+
+TEST(GraphicsCppApiTest, NextPlotReplaceVsReplaceChildrenAndLayoutPreserved)
+{
+    ng::GraphicsScene scene;
+    auto *mr = scene.allocator();
+    const ng::NodeId figId = scene.createOrActivateFigure(1);
+    const ng::NodeId axId = scene.createAxes(figId);
+
+    const keel::f64 posVals[4] = {0.6916, 0.11, 0.2134, 0.2157};
+    scene.setProperty(axId, "Position", makeRowVec(mr, posVals), mr);
+    scene.setProperty(axId, "Layout", Value::fromString("tile_1", mr), mr);
+    scene.setProperty(axId, "Visible", Value::fromString("off", mr), mr);
+    scene.setProperty(axId, "YDir", Value::fromString("reverse", mr), mr);
+    const keel::f64 darVals[3] = {1.0, 1.0, 1.0};
+    scene.setProperty(axId, "DataAspectRatio", makeRowVec(mr, darVals), mr);
+    const ng::NodeId titleId = scene.decorationId(axId, ng::DecorationSlot::Title);
+    ASSERT_NE(titleId, ng::kInvalidNodeId);
+    scene.setProperty(titleId, "String", Value::fromString("Old Title", mr), mr);
+
+    // 1. 'replacechildren': isHoldOn() is false; clears children but preserves properties and title
+    scene.setProperty(axId, "NextPlot", Value::fromString("replacechildren", mr), mr);
+    EXPECT_FALSE(scene.isHoldOn(axId));
+    keel::discard(scene.createChartNode(ng::ClassId::Line, axId));
+    EXPECT_EQ(scene.visibleChildren(axId).size(), 1u);
+    scene.prepareAxesForPlot(axId, true, false);
+    EXPECT_EQ(scene.visibleChildren(axId).size(), 0u);
+    EXPECT_EQ(scene.getProperty(axId, "Visible", mr).toString(), "off");
+    EXPECT_EQ(scene.getProperty(axId, "YDir", mr).toString(), "reverse");
+    EXPECT_EQ(scene.getProperty(titleId, "String", mr).toString(), "Old Title");
+
+    // 2. 'replace': clears children, resets non-PreserveOnReset props and title, preserves Position & Layout
+    scene.setProperty(axId, "NextPlot", Value::fromString("replace", mr), mr);
+    EXPECT_FALSE(scene.isHoldOn(axId));
+    keel::discard(scene.createChartNode(ng::ClassId::Image, axId, false));
+    scene.prepareAxesForPlot(axId, true, false);
+    EXPECT_EQ(scene.visibleChildren(axId).size(), 0u);
+    EXPECT_EQ(scene.getProperty(axId, "Visible", mr).toString(), "on");
+    EXPECT_EQ(scene.getProperty(axId, "YDir", mr).toString(), "normal");
+    EXPECT_EQ(scene.getProperty(axId, "Box", mr).toString(), "on");
+    EXPECT_EQ(scene.getProperty(axId, "DataAspectRatioMode", mr).toString(), "auto");
+    EXPECT_EQ(scene.getProperty(titleId, "String", mr).toString(), "");
+    const Value posAfter = scene.getProperty(axId, "Position", mr);
+    ASSERT_EQ(posAfter.numel(), 4u);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(posAfter, 0), posVals[0]);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(posAfter, 1), posVals[1]);
+    EXPECT_EQ(scene.getProperty(axId, "Layout", mr).toString(), "tile_1");
+}
