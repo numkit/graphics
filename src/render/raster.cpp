@@ -461,14 +461,31 @@ keel::Array<keel::u8> renderFigureRgb(const FigureState &fig, keel::i32 W, keel:
             r.polyline(c.xs, c.ys, c.color, c.width, c.lineStyle);
             break;
         case Cmd::Kind::Image: {
-            const keel::Array<keel::u8> buf = detail::imageCmdRgb(c);
+            const keel::i32 ix0 = keel::as<keel::i32>(keel::round_i64(keel::min(c.xs[0], c.xs[1])));
+            const keel::i32 iy0 = keel::as<keel::i32>(keel::round_i64(keel::min(c.ys[0], c.ys[1])));
             const keel::i32 pw = keel::max(1, keel::as<keel::i32>(keel::round_i64(
                 keel::max(c.xs[0], c.xs[1]) - keel::min(c.xs[0], c.xs[1]))));
             const keel::i32 ph = keel::max(1, keel::as<keel::i32>(keel::round_i64(
                 keel::max(c.ys[0], c.ys[1]) - keel::min(c.ys[0], c.ys[1]))));
-            r.image(keel::as<keel::i32>(keel::round_i64(keel::min(c.xs[0], c.xs[1]))),
-                    keel::as<keel::i32>(keel::round_i64(keel::min(c.ys[0], c.ys[1]))),
-                    buf, pw, ph);
+            if (c.rgbDirect && c.hasAlpha && c.imgW == pw && c.imgH == ph
+                && c.img.size() >= keel::as<keel::usize>(pw) * keel::as<keel::usize>(ph) * 4u) {
+                for (keel::i32 y = 0; y < ph; ++y) {
+                    const keel::i32 dy = iy0 + y;
+                    if (dy < 0 || dy >= H) continue;
+                    for (keel::i32 x = 0; x < pw; ++x) {
+                        const keel::i32 dx = ix0 + x;
+                        if (dx < 0 || dx >= W) continue;
+                        const keel::usize src = (keel::as<keel::usize>(y) * keel::as<keel::usize>(pw)
+                                                 + keel::as<keel::usize>(x)) * 4u;
+                        const keel::u8 a = c.img[src + 3u];
+                        if (a != 0u)
+                            r.blendPx(dx, dy, RenderRgb(c.img[src], c.img[src + 1u], c.img[src + 2u]), a);
+                    }
+                }
+            } else {
+                const keel::Array<keel::u8> buf = detail::imageCmdRgb(c);
+                r.image(ix0, iy0, buf, pw, ph);
+            }
             break;
         }
         }

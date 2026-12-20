@@ -19,7 +19,7 @@ void computeAxesBounds(const RenderAxes &ax, PlotTransform &tf, bool &has3dOut)
 
     for (const auto &ds : ax.datasets) {
         if (!ds.visible) continue;
-        if (is3dDataset(ds)) { has3dOut = true; continue; }
+        if (is3dDataset(ax, ds)) { has3dOut = true; continue; }
         if (ds.kind == RenderChartKind::ImageIndexed || ds.kind == RenderChartKind::ImageRgb) {
             ++imgCount;
             keel::f64 e0 = 0.0, e1 = 1.0, pd = 0.5;
@@ -29,7 +29,42 @@ void computeAxesBounds(const RenderAxes &ax, PlotTransform &tf, bool &has3dOut)
             ylo = keel::min(ylo, e0 - pd); yhi = keel::max(yhi, e1 + pd);
             continue;
         }
+        if (is2dFlatSurface(ax, ds)) {
+            ++imgCount;
+            if (!ds.x.empty()) {
+                keel::f64 a = 0.0, b = 0.0;
+                dataRange(ds.x.as_ref(), a, b);
+                if (keel::is_finite(a) && keel::is_finite(b)) {
+                    xlo = keel::min(xlo, a); xhi = keel::max(xhi, b);
+                }
+            } else if (ds.zCols > 0) {
+                xlo = keel::min(xlo, 1.0); xhi = keel::max(xhi, keel::as<keel::f64>(ds.zCols));
+            }
+            if (!ds.y.empty()) {
+                keel::f64 a = 0.0, b = 0.0;
+                dataRange(ds.y.as_ref(), a, b);
+                if (keel::is_finite(a) && keel::is_finite(b)) {
+                    ylo = keel::min(ylo, a); yhi = keel::max(yhi, b);
+                }
+            } else if (ds.zRows > 0) {
+                ylo = keel::min(ylo, 1.0); yhi = keel::max(yhi, keel::as<keel::f64>(ds.zRows));
+            }
+            continue;
+        }
         if (ds.kind == RenderChartKind::Text) continue;
+        if (ds.isConstantLine) {
+            const bool isRightY = ax.yyEnabled && ds.rightYAxis;
+            keel::f64 &curYlo = isRightY ? y2lo : ylo;
+            keel::f64 &curYhi = isRightY ? y2hi : yhi;
+            if (ds.constantLineY && !ds.y.empty() && keel::is_finite(ds.y[0])) {
+                curYlo = keel::min(curYlo, ds.y[0]);
+                curYhi = keel::max(curYhi, ds.y[0]);
+            } else if (!ds.constantLineY && !ds.x.empty() && keel::is_finite(ds.x[0])) {
+                xlo = keel::min(xlo, ds.x[0]);
+                xhi = keel::max(xhi, ds.x[0]);
+            }
+            continue;
+        }
         ++seriesCount;
 
         if (ds.kind == RenderChartKind::Bar && ds.barHorizontal) {
@@ -274,7 +309,7 @@ void renderCartesianAxes(const RenderAxes &ax, Rect box, bool directPlotRect,
 
     if (has3d)
         render3dContent(ax, tf.plot, uiScale, ptToPx, out, darkSurface);
-    render2dSeries(ax, tf, uiScale, ptToPx, out);
+    render2dSeries(ax, tf, uiScale, ptToPx, out, darkSurface);
 
     if (!has3d) {
         for (const auto &ds : ax.datasets) {

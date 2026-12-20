@@ -172,7 +172,19 @@ struct Cmd {
     keel::String cmap;
     keel::Array<RenderRgb> customCmap;
     bool rgbDirect = false;
+    bool hasAlpha = false;
 };
+
+inline bool isTopDown2dView(const RenderAxes &ax) noexcept
+{
+    const keel::f64 az = keel::fmod(keel::abs(ax.viewAz), 360.0);
+    return (az < 1e-3 || az > 360.0 - 1e-3) && keel::abs(keel::abs(ax.viewEl) - 90.0) < 1e-3;
+}
+
+inline bool is2dFlatSurface(const RenderAxes &ax, const RenderDataset &ds) noexcept
+{
+    return ds.kind == RenderChartKind::Surface && isTopDown2dView(ax);
+}
 
 inline bool is3dDataset(const RenderDataset &ds) noexcept
 {
@@ -180,6 +192,13 @@ inline bool is3dDataset(const RenderDataset &ds) noexcept
         || ds.kind == RenderChartKind::Mesh
         || ds.kind == RenderChartKind::Waterfall
         || (ds.kind == RenderChartKind::Plot3 && !ds.z.empty());
+}
+
+inline bool is3dDataset(const RenderAxes &ax, const RenderDataset &ds) noexcept
+{
+    if (is2dFlatSurface(ax, ds))
+        return false;
+    return is3dDataset(ds);
 }
 
 inline char canonicalMarkerGlyph(keel::StringRef k) noexcept
@@ -365,7 +384,7 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf, keel::Array
 void renderFigureAnnotations(const FigureState &fig, keel::i32 W, keel::i32 H, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
 
 // ── Specialized renderers ────────────────────────────────────────────
-void render2dSeries(const RenderAxes &ax, const PlotTransform &tf, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out);
+void render2dSeries(const RenderAxes &ax, const PlotTransform &tf, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface = false);
 void renderPolarAxes(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface = false);
 void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale, keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface = false);
 

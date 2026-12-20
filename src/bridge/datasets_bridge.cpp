@@ -82,8 +82,14 @@ void projectDatasetStyle(const GraphicsScene &scene, NodeId cid,
         if (extractRgb(fc, col)) {
             ds.faceColor = col;
             ds.hasFaceColor = true;
-        } else if (fc.isText() && asciiEqualNoCase(fc.toString(), "none")) {
-            ds.faceNone = true;
+        } else if (fc.isText()) {
+            const keel::String s = fc.toString();
+            if (asciiEqualNoCase(s, "none"))
+                ds.faceNone = true;
+            else if (asciiEqualNoCase(s, "flat"))
+                ds.faceFlat = true;
+            else if (asciiEqualNoCase(s, "interp"))
+                ds.faceInterp = true;
         }
     }
     if (scene.hasProperty(cid, "EdgeColor")) {
@@ -95,7 +101,7 @@ void projectDatasetStyle(const GraphicsScene &scene, NodeId cid,
             const keel::String s = ec.toString();
             if (asciiEqualNoCase(s, "none"))
                 ds.edgeNone = true;
-            else if (asciiEqualNoCase(s, "flat"))
+            else if (asciiEqualNoCase(s, "flat") || asciiEqualNoCase(s, "interp"))
                 ds.edgeFlat = true;
         }
     }
@@ -151,13 +157,15 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
         }
         case ClassId::ConstantLine: {
             ds.kind = RenderChartKind::Line;
+            ds.isConstantLine = true;
             const keel::f64 val = scene.hasProperty(cid, "Value")
                                       ? scene.getProperty(cid, "Value", mr).toScalar()
                                       : 0.0;
             const keel::String ia = scene.hasProperty(cid, "InterceptAxis")
                                         ? scene.getProperty(cid, "InterceptAxis", mr).toString()
                                         : keel::String::from("x");
-            if (asciiEqualNoCase(ia, "y")) {
+            ds.constantLineY = asciiEqualNoCase(ia, "y");
+            if (ds.constantLineY) {
                 ds.x.push_back(dst.hasXLim ? dst.xLo : 0.0);
                 ds.x.push_back(dst.hasXLim ? dst.xHi : 1.0);
                 ds.y.push_back(val);
@@ -167,6 +175,38 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
                 ds.x.push_back(val);
                 ds.y.push_back(dst.hasYLim ? dst.yLo : 0.0);
                 ds.y.push_back(dst.hasYLim ? dst.yHi : 1.0);
+            }
+            if (scene.hasProperty(cid, "Label"))
+                ds.constantLineLabel = extractMultilineText(scene.getProperty(cid, "Label", mr));
+            ds.halign = RenderHAlign::Right;
+            if (scene.hasProperty(cid, "LabelHorizontalAlignment")) {
+                const keel::String ha = scene.getProperty(cid, "LabelHorizontalAlignment", mr).toString();
+                if (asciiEqualNoCase(ha, "left")) ds.halign = RenderHAlign::Left;
+                else if (asciiEqualNoCase(ha, "center")) ds.halign = RenderHAlign::Center;
+                else ds.halign = RenderHAlign::Right;
+            }
+            ds.valign = RenderVAlign::Top;
+            if (scene.hasProperty(cid, "LabelVerticalAlignment")) {
+                const keel::String va = scene.getProperty(cid, "LabelVerticalAlignment", mr).toString();
+                if (asciiEqualNoCase(va, "middle")) ds.valign = RenderVAlign::Middle;
+                else if (asciiEqualNoCase(va, "bottom")) ds.valign = RenderVAlign::Bottom;
+                else ds.valign = RenderVAlign::Top;
+            }
+            ds.fontSize = bridgeFontSizeInPoints(scene, cid, axHeightPt, mr);
+            if (scene.hasProperty(cid, "FontName"))
+                ds.fontName = scene.getProperty(cid, "FontName", mr).toString();
+            if (scene.hasProperty(cid, "FontWeight"))
+                ds.fontBold = asciiEqualNoCase(scene.getProperty(cid, "FontWeight", mr).toString(), "bold");
+            if (scene.hasProperty(cid, "FontAngle"))
+                ds.fontItalic = asciiEqualNoCase(scene.getProperty(cid, "FontAngle", mr).toString(), "italic");
+            if (scene.hasProperty(cid, "LabelColorMode")
+                && asciiEqualNoCase(scene.getProperty(cid, "LabelColorMode", mr).toString(), "manual")
+                && scene.hasProperty(cid, "LabelColor")) {
+                RenderRgb lcol;
+                if (extractRgb(scene.getProperty(cid, "LabelColor", mr), lcol)) {
+                    ds.labelColor = lcol;
+                    ds.hasLabelColor = true;
+                }
             }
             break;
         }
@@ -221,9 +261,37 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
         }
         case ClassId::Surface: {
             ds.kind = RenderChartKind::Surface;
-            ds.x = extractVec1D(scene.getProperty(cid, "XData", mr));
-            ds.y = extractVec1D(scene.getProperty(cid, "YData", mr));
+            const Value xv = scene.getProperty(cid, "XData", mr);
+            const Value yv = scene.getProperty(cid, "YData", mr);
+            if (xv.isNumeric() && xv.dims().rows() > 1 && xv.dims().cols() > 1)
+                extractMat2DRowMajor(xv, ds.x, ds.xRows, ds.xCols);
+            else
+                ds.x = extractVec1D(xv);
+            if (yv.isNumeric() && yv.dims().rows() > 1 && yv.dims().cols() > 1)
+                extractMat2DRowMajor(yv, ds.y, ds.yRows, ds.yCols);
+            else
+                ds.y = extractVec1D(yv);
             extractMat2DRowMajor(scene.getProperty(cid, "ZData", mr), ds.z, ds.zRows, ds.zCols);
+            if (scene.hasProperty(cid, "CData")) {
+                const Value cv = scene.getProperty(cid, "CData", mr);
+                if (cv.isNumeric() && !cv.isEmpty()
+                    && cv.dims().rows() == ds.zRows && cv.dims().cols() == ds.zCols) {
+                    keel::usize cRows = 0, cCols = 0;
+                    extractMat2DRowMajor(cv, ds.cdata, cRows, cCols);
+                    ds.cdataCols = 1;
+                    keel::f64 clo = +keel::kInf, chi = -keel::kInf;
+                    for (keel::f64 v : ds.cdata) {
+                        if (keel::is_finite(v)) {
+                            clo = keel::min(clo, v);
+                            chi = keel::max(chi, v);
+                        }
+                    }
+                    if (keel::is_finite(clo) && keel::is_finite(chi)) {
+                        ds.cmin = clo;
+                        ds.cmax = (chi > clo) ? chi : (clo + 1.0);
+                    }
+                }
+            }
             break;
         }
         case ClassId::Patch: {

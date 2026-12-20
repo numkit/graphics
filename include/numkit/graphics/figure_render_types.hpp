@@ -89,6 +89,10 @@ struct RenderDataset {
     keel::Array<keel::f64> z;
     keel::usize zRows = 0;
     keel::usize zCols = 0;
+    keel::usize xRows = 0;
+    keel::usize xCols = 0;
+    keel::usize yRows = 0;
+    keel::usize yCols = 0;
 
     // Optional chart-specific auxiliary numeric vectors
     keel::Array<keel::f64> u;       // Quiver UData
@@ -121,6 +125,13 @@ struct RenderDataset {
     RenderRgb faceColor{0x00, 0x72, 0xbd};
     bool hasFaceColor = false;
     bool faceNone = false;
+    bool faceFlat = false;
+    bool faceInterp = false;
+    bool isConstantLine = false;
+    bool constantLineY = false;
+    bool hasLabelColor = false;
+    RenderRgb labelColor{0x21, 0x21, 0x21};
+    keel::String constantLineLabel;
     RenderRgb edgeColor{0xd9, 0xd9, 0xd9};
     bool hasEdgeColor = false;
     bool edgeNone = false;

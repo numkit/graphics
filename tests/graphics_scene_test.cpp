@@ -1651,4 +1651,39 @@ TEST_P(GraphicsSceneTest, TiledLayoutPixelInsetAndColorBarLabelParity)
     EXPECT_NEAR(evalScalar("scp(4)"), evalScalar("sp(4)"), 1e-6);
 }
 
+TEST_P(GraphicsSceneTest, ShadingModesUpdateSurfaceAndPatchChildren)
+{
+    eval("f = figure('Visible', 'off');"
+         "ax = axes(f);"
+         "[X, Y] = meshgrid(1:4, 1:4);"
+         "hs = pcolor(ax, X, Y, X + Y); hold(ax, 'on');"
+         "hp = fill(ax, [0 1 1], [0 0 1], 'r');"
+         "shading(ax, 'interp');"
+         "fcI = hs.FaceColor; ecI = hs.EdgeColor;"
+         "pfcI = hp.FaceColor; pecI = hp.EdgeColor;"
+         "shading('flat');"
+         "fcF = hs.FaceColor; ecF = hs.EdgeColor;"
+         "pfcF = hp.FaceColor;"
+         "shading('faceted');"
+         "fcFac = hs.FaceColor; ecFac = hs.EdgeColor;"
+         "pfcFac = hp.FaceColor; pecFac = hp.EdgeColor;"
+         "close(f);");
+    EXPECT_EQ(evalString("fcI"), "interp");
+    EXPECT_EQ(evalString("ecI"), "none");
+    EXPECT_EQ(evalString("fcF"), "flat");
+    EXPECT_EQ(evalString("ecF"), "none");
+    EXPECT_EQ(evalString("fcFac"), "flat");
+    EXPECT_DOUBLE_EQ(evalScalar("ecFac(1)"), 0.0);
+    EXPECT_DOUBLE_EQ(evalScalar("ecFac(2)"), 0.0);
+    EXPECT_DOUBLE_EQ(evalScalar("ecFac(3)"), 0.0);
+    // Fixed-RGB Patch without CData/FaceVertexCData must keep its RGB FaceColor
+    EXPECT_DOUBLE_EQ(evalScalar("pfcI(1)"), 1.0);
+    EXPECT_DOUBLE_EQ(evalScalar("pfcI(2)"), 0.0);
+    EXPECT_DOUBLE_EQ(evalScalar("pfcI(3)"), 0.0);
+    EXPECT_EQ(evalString("pecI"), "none");
+    EXPECT_DOUBLE_EQ(evalScalar("pfcF(1)"), 1.0);
+    EXPECT_DOUBLE_EQ(evalScalar("pfcFac(1)"), 1.0);
+    EXPECT_DOUBLE_EQ(evalScalar("pecFac(1)"), 0.0);
+}
+
 INSTANTIATE_DUAL(GraphicsSceneTest);

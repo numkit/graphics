@@ -242,7 +242,17 @@ keel::Array<keel::u8> imageCmdRgb(const Cmd &c)
             if (c.rgbDirect) {
                 const keel::usize o = (keel::as<keel::usize>(row) * keel::as<keel::usize>(c.imgW)
                                        + keel::as<keel::usize>(col)) * 4u;
-                rgb = RenderRgb(c.img[o], c.img[o + 1u], c.img[o + 2u]);
+                if (c.hasAlpha) {
+                    const keel::u32 a = c.img[o + 3u];
+                    const keel::u32 inv = 255u - a;
+                    rgb = RenderRgb(
+                        keel::as<keel::u8>((keel::as<keel::u32>(c.img[o]) * a + keel::as<keel::u32>(c.fillColor.r) * inv + 127u) / 255u),
+                        keel::as<keel::u8>((keel::as<keel::u32>(c.img[o + 1u]) * a + keel::as<keel::u32>(c.fillColor.g) * inv + 127u) / 255u),
+                        keel::as<keel::u8>((keel::as<keel::u32>(c.img[o + 2u]) * a + keel::as<keel::u32>(c.fillColor.b) * inv + 127u) / 255u)
+                    );
+                } else {
+                    rgb = RenderRgb(c.img[o], c.img[o + 1u], c.img[o + 2u]);
+                }
             } else {
                 const keel::u8 idx = c.img[keel::as<keel::usize>(col) * keel::as<keel::usize>(c.imgH)
                                            + keel::as<keel::usize>(row)];

@@ -33,9 +33,12 @@ void renderColorbar(const RenderAxes &ax, const Rect &plot, keel::StringRef cbSi
                 fHi = keel::max(fHi, ds.cmax);
                 foundC = true;
             } else if ((ds.kind == RenderChartKind::Contour || ds.kind == RenderChartKind::Surface
-                        || ds.kind == RenderChartKind::Mesh) && !ds.z.empty()) {
+                        || ds.kind == RenderChartKind::Mesh) && (!ds.cdata.empty() || !ds.z.empty())) {
                 keel::f64 a = 0.0, b = 0.0;
-                dataRange(ds.z.as_ref(), a, b);
+                const keel::ArrayRef<keel::f64> src = (!ds.cdata.empty() && ds.cdataCols == 1)
+                    ? ds.cdata.as_ref()
+                    : ds.z.as_ref();
+                dataRange(src, a, b);
                 if (keel::is_finite(a) && keel::is_finite(b)) {
                     fLo = keel::min(fLo, a);
                     fHi = keel::max(fHi, b);

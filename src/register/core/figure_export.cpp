@@ -550,11 +550,83 @@ void export_dendrogram(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 }
 
+void export_shading(keel::ArrayRef<Value> args, keel::usize,
+                    keel::MutArrayRef<Value> outs, CallContext &ctx)
+{
+    argcheck::checkNargin(args.size(), 1, 2, "shading");
+    auto &sc = numkit::gfx::scene(coreEngine(ctx));
+    auto *mr = ctx.engine->allocator();
+    keel::usize idx = 0;
+    gfx::NodeId ax = gfx::detail::resolveLeadingAxesOpt(sc, args, idx, true);
+    if (ax == gfx::kInvalidNodeId) {
+        argcheck::checkNargin(args.size(), 1, 1, "shading");
+        ax = sc.ensureCurrentAxes();
+    } else {
+        argcheck::checkNargin(args.size(), 2, 2, "shading");
+    }
+    if (!args[idx].isText())
+        throw numkit::Error("shading: mode must be 'flat', 'interp', or 'faceted'");
+    keel::String mode = args[idx].toString();
+    mode.to_ascii_lower_in_place();
+
+    keel::i32 modeKind = -1;
+    if (mode == "flat") modeKind = 0;
+    else if (mode == "interp") modeKind = 1;
+    else if (mode == "faceted") modeKind = 2;
+    else
+        throw numkit::Error("shading: mode must be 'flat', 'interp', or 'faceted'");
+
+    Value blackRgb = Value::matrix(1, 3, ValueType::DOUBLE, mr);
+    blackRgb.dataMut<keel::f64>()[0] = 0.0;
+    blackRgb.dataMut<keel::f64>()[1] = 0.0;
+    blackRgb.dataMut<keel::f64>()[2] = 0.0;
+
+    keel::Array<gfx::NodeId> stack;
+    const keel::ArrayRef<gfx::NodeId> topKids = sc.childIds(ax);
+    for (keel::usize i = 0; i < topKids.size(); ++i)
+        stack.push_back(topKids[i]);
+
+    while (!stack.empty()) {
+        const gfx::NodeId cid = stack.back();
+        stack.pop_back();
+        if (!sc.hasNode(cid)) continue;
+        const gfx::ClassId cls = sc.classOf(cid);
+        if (cls == gfx::ClassId::Group) {
+            const keel::ArrayRef<gfx::NodeId> subKids = sc.childIds(cid);
+            for (keel::usize j = 0; j < subKids.size(); ++j)
+                stack.push_back(subKids[j]);
+            continue;
+        }
+        if (cls == gfx::ClassId::Surface || cls == gfx::ClassId::Patch) {
+            bool applyFaceShading = (cls == gfx::ClassId::Surface);
+            if (cls == gfx::ClassId::Patch) {
+                if (sc.hasProperty(cid, "FaceVertexCData") && !sc.getProperty(cid, "FaceVertexCData", mr).isEmpty()) {
+                    applyFaceShading = true;
+                } else if (sc.hasProperty(cid, "CData") && !sc.getProperty(cid, "CData", mr).isEmpty()) {
+                    applyFaceShading = true;
+                }
+            }
+            if (modeKind == 0) {
+                if (applyFaceShading) sc.setProperty(cid, "FaceColor", Value::fromString("flat", mr), mr);
+                sc.setProperty(cid, "EdgeColor", Value::fromString("none", mr), mr);
+            } else if (modeKind == 1) {
+                if (applyFaceShading) sc.setProperty(cid, "FaceColor", Value::fromString("interp", mr), mr);
+                sc.setProperty(cid, "EdgeColor", Value::fromString("none", mr), mr);
+            } else {
+                if (applyFaceShading) sc.setProperty(cid, "FaceColor", Value::fromString("flat", mr), mr);
+                sc.setProperty(cid, "EdgeColor", blackRgb, mr);
+            }
+        }
+    }
+
+    if (!outs.empty()) outs[0] = Value();
+}
+
 constexpr BuiltinEntry kExportFns[] = {
     {"saveas",         &export_saveas},
     {"exportgraphics", &export_exportgraphics},
     {"print",          &export_print},
-    {"shading",        &gfx::detail::builtinNoop},
+    {"shading",        &export_shading},
     {"movie",          &gfx::detail::builtinNoop},
     {"getframe",       &export_getframe},
     {"frame2im",       &export_frame2im},
