@@ -1809,4 +1809,39 @@ TEST_P(GraphicsSceneTest, ClfValidationFigureScalarShgForceShowAndDefaultPeek)
     EXPECT_TRUE(evalBool("isempty(numStr)"));
 }
 
+TEST_P(GraphicsSceneTest, SubplotColorbarAlignmentAndBasePositionContract)
+{
+    eval("close all force;");
+    auto &sc = numkit::gfx::scene(engine);
+
+    // 1. Single-column subplot(2,1,p) with eastoutside colorbar keeps left edge aligned at 0.13
+    //    and aligns colorbar's right edge flush with top subplot's right edge (0.905).
+    eval("f = figure('Visible', 'off');"
+         "ax1 = subplot(2, 1, 1); plot(1:10, 1:10);"
+         "ax2 = subplot(2, 1, 2); imagesc(eye(8)); cb = colorbar;"
+         "p1 = ax1.Position; p2 = ax2.Position; cbp = cb.Position;");
+    EXPECT_NEAR(evalScalar("p1(1)"), 0.13, 1e-6);
+    EXPECT_NEAR(evalScalar("p2(1)"), 0.13, 1e-6);
+    EXPECT_NEAR(evalScalar("cbp(1) + cbp(3)"), evalScalar("p1(1) + p1(3)"), 1e-3);
+
+    const numkit::gfx::NodeId figId = sc.findFigureByNumber(1);
+    ASSERT_NE(figId, numkit::gfx::kInvalidNodeId);
+    const numkit::gfx::NodeId ax2Id = sc.currentAxesId(figId);
+    keel::f64 bp[4] = {0.0, 0.0, 0.0, 0.0};
+    ASSERT_TRUE(sc.tryGetBasePosition(ax2Id, bp));
+    EXPECT_NEAR(bp[0], 0.13, 1e-6);
+    EXPECT_NEAR(bp[2], 0.775, 1e-6);
+
+    // Manual Position assignment clears auto-managed base slot.
+    eval("set(ax2, 'Position', [0.15 0.11 0.60 0.34]);");
+    EXPECT_FALSE(sc.tryGetBasePosition(ax2Id, bp));
+
+    // 2. Multi-column subplot(1,2,1) with colorbar reserves full space before right sibling column.
+    eval("f2 = figure('Visible', 'off');"
+         "axL = subplot(1, 2, 1); imagesc(eye(8)); cbL = colorbar;"
+         "axR = subplot(1, 2, 2); plot(1:10, 1:10);"
+         "cbLp = cbL.Position; pR = axR.Position;");
+    EXPECT_LT(evalScalar("cbLp(1) + cbLp(3) + 0.02"), evalScalar("pR(1)"));
+}
+
 INSTANTIATE_DUAL(GraphicsSceneTest);

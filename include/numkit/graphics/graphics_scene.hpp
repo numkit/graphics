@@ -171,6 +171,12 @@ public:
     NodeId createOrUpdateColorBar(NodeId axId);
     NodeId createConstantLine(NodeId axId, char axisChar, keel::f64 value, keel::StringRef label = {});
     void adjustSubplotsForSuperTitle(NodeId figId, keel::Allocator *mr = nullptr);
+    /// Queries the pre-decoration outer slot `[left, bottom, width, height]` when `axId`'s `Position`
+    /// was auto-adjusted for outside decorations (`colorbar` / `*outside` `legend`).
+    /// @param axId Axes node identifier.
+    /// @param outBasePos Receives `[left, bottom, width, height]` in normalized figure units when returning `true`.
+    /// @return True if `axId` currently holds an auto-managed pre-decoration base slot; false otherwise.
+    bool tryGetBasePosition(NodeId axId, keel::f64 outBasePos[4]) const noexcept;
     void linkAxes(keel::ArrayRef<NodeId> axIds, keel::StringRef mode);
     NodeId containingFigure(NodeId id) const noexcept;
 

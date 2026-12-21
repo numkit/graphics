@@ -307,7 +307,15 @@ NodeId GraphicsScene::createOrActivateSubplot(NodeId figId, keel::i32 m, keel::i
                 setCurrentAxes(cid);
                 return cid;
             }
-            if (const Value *ep = c->props.get("Position"); ep && ep->isNumeric() && ep->numel() == 4) {
+            if (c->hasBasePos) {
+                if (keel::abs(c->basePos[0] - left) < 1e-6
+                    && keel::abs(c->basePos[1] - bottom) < 1e-6
+                    && keel::abs(c->basePos[2] - width) < 1e-6
+                    && keel::abs(c->basePos[3] - height) < 1e-6) {
+                    setCurrentAxes(cid);
+                    return cid;
+                }
+            } else if (const Value *ep = c->props.get("Position"); ep && ep->isNumeric() && ep->numel() == 4) {
                 keel::ArenaTemp scratch = keel::get_scratch(impl_->mr_);
                 const keel::ArrayRef<keel::f64> epv = coerce::viewDouble(*ep, scratch);
                 if (keel::abs(epv[0] - left) < 1e-6
@@ -329,14 +337,23 @@ NodeId GraphicsScene::createOrActivateSubplot(NodeId figId, keel::i32 m, keel::i
             const GraphicsNode *c = impl_->findNode(cid);
             if (!c || (c->classId != ClassId::Axes && c->classId != ClassId::PolarAxes))
                 continue;
-            const Value ep = getProperty(cid, "Position", impl_->mr_);
-            if (ep.isNumeric() && ep.numel() == 4) {
-                keel::ArenaTemp scratch = keel::get_scratch(impl_->mr_);
-                const keel::ArrayRef<keel::f64> epv = coerce::viewDouble(ep, scratch);
-                const keel::f64 el = epv[0];
-                const keel::f64 eb = epv[1];
-                const keel::f64 er = el + epv[2];
-                const keel::f64 et = eb + epv[3];
+            keel::f64 el = 0.0, eb = 0.0, er = 0.0, et = 0.0;
+            bool havePos = false;
+            if (c->hasBasePos) {
+                el = c->basePos[0]; eb = c->basePos[1];
+                er = el + c->basePos[2]; et = eb + c->basePos[3];
+                havePos = true;
+            } else {
+                const Value ep = getProperty(cid, "Position", impl_->mr_);
+                if (ep.isNumeric() && ep.numel() == 4) {
+                    keel::ArenaTemp scratch = keel::get_scratch(impl_->mr_);
+                    const keel::ArrayRef<keel::f64> epv = coerce::viewDouble(ep, scratch);
+                    el = epv[0]; eb = epv[1];
+                    er = el + epv[2]; et = eb + epv[3];
+                    havePos = true;
+                }
+            }
+            if (havePos) {
                 constexpr keel::f64 kEps = 1e-4;
                 const bool overlapX = (el + kEps < right) && (left + kEps < er);
                 const bool overlapY = (eb + kEps < top) && (bottom + kEps < et);

@@ -106,6 +106,18 @@ void GraphicsScene::Impl::refreshAutoLegendString(NodeId axId, keel::Allocator *
     lg->props.put(keel::String::from("String", mr_), keel::move(c));
 }
 
+bool GraphicsScene::tryGetBasePosition(NodeId axId, keel::f64 outBasePos[4]) const noexcept
+{
+    const GraphicsNode *ax = impl_->findNode(axId);
+    if (!ax || !ax->hasBasePos || outBasePos == nullptr)
+        return false;
+    outBasePos[0] = ax->basePos[0];
+    outBasePos[1] = ax->basePos[1];
+    outBasePos[2] = ax->basePos[2];
+    outBasePos[3] = ax->basePos[3];
+    return true;
+}
+
 void GraphicsScene::Impl::adjustAxesPositionForDecorations(NodeId axId, keel::Allocator *mr)
 {
     auto *res = mr ? mr : mr_;
@@ -169,18 +181,58 @@ void GraphicsScene::Impl::adjustAxesPositionForDecorations(NodeId axId, keel::Al
     keel::f64 b = ax->basePos[1];
     keel::f64 w = ax->basePos[2];
     keel::f64 h = ax->basePos[3];
-    const bool isDefaultFullWidth = (keel::abs(l - 0.13) < 0.015 && keel::abs(w - 0.775) < 0.015);
+    const bool isStandaloneAxes = (ax->subplotRows <= 1 && ax->subplotCols <= 1);
+    const bool isDefaultFullWidth = isStandaloneAxes &&
+                                    (keel::abs(l - 0.13) < 0.015 && keel::abs(w - 0.775) < 0.015);
+
+    bool hasRightSibling = false;
+    if (ax->parentId != kInvalidNodeId) {
+        if (const GraphicsNode *par = findNode(ax->parentId); par && par->classId == ClassId::Figure) {
+            for (NodeId sibId : par->children) {
+                if (sibId == axId)
+                    continue;
+                const GraphicsNode *sib = findNode(sibId);
+                if (!sib || (sib->classId != ClassId::Axes && sib->classId != ClassId::PolarAxes))
+                    continue;
+                keel::f64 sl = 0.0, sb = 0.0, sw = 0.0, sh = 0.0;
+                if (sib->hasBasePos) {
+                    sl = sib->basePos[0]; sb = sib->basePos[1];
+                    sw = sib->basePos[2]; sh = sib->basePos[3];
+                } else {
+                    const Value sp = owner.getProperty(sibId, "Position", res);
+                    if (!sp.isNumeric() || sp.numel() < 4)
+                        continue;
+                    keel::ArenaTemp scratch = keel::get_scratch(res);
+                    const keel::ArrayRef<keel::f64> sv = coerce::viewDouble(sp, scratch);
+                    sl = sv[0]; sb = sv[1]; sw = sv[2]; sh = sv[3];
+                }
+                const bool overlapY = (sb < b + h) && (sb + sh > b);
+                const bool toRight = (sl + sw * 0.5) > (l + w * 0.5);
+                if (overlapY && toRight) {
+                    hasRightSibling = true;
+                    break;
+                }
+            }
+        }
+    }
 
     if (cb.active) {
         const keel::f64 cbResX = ((cb.loc == "eastoutside" ? cb.eastGapPx : layout::kColorBarGapPx)
                                   + cb.bodyWidthPx) / figW;
         const keel::f64 cbResY = cb.outerHeightPx / figH;
         if (cb.loc == "eastoutside") {
+            keel::f64 effEastResX = cbResX;
+            if (!hasRightSibling) {
+                const keel::f64 rightMarginAvailPx = keel::max(0.0, (1.0 - (ax->basePos[0] + ax->basePos[2])) * figW - 4.0);
+                const keel::f64 barCorePx = cb.eastGapPx + layout::kColorBarThickPx;
+                const keel::f64 textOverPx = keel::max(0.0, (cb.bodyWidthPx - layout::kColorBarThickPx) - rightMarginAvailPx);
+                effEastResX = (barCorePx + textOverPx) / figW;
+            }
             if (isDefaultFullWidth) {
                 l -= 0.010;
-                w -= keel::max(0.02, cbResX - 0.010);
+                w -= keel::max(0.02, effEastResX - 0.010);
             } else {
-                w -= cbResX;
+                w -= effEastResX;
             }
         } else if (cb.loc == "westoutside") {
             l += cbResX;
