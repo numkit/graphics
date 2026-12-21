@@ -471,7 +471,7 @@ NodeId GraphicsScene::createOrActivateFigure(keel::i32 requestedNumber, bool *cr
         const PropertySpec *ihSpec = schemaFor(ClassId::Figure).findExact("IntegerHandle");
         if (ihSpec) {
             Value ihVal = impl_->resolveDefault(kRootNodeId, ClassId::Figure, *ihSpec, impl_->mr_);
-            if (ihVal.isChar() && asciiEqualNoCase(ihVal.toString(), "off") && requestedNumber == 0)
+            if (ihVal.isText() && asciiEqualNoCase(ihVal.toString(), "off") && requestedNumber == 0)
                 fn->figureNumber = 0;
         }
     }
@@ -489,7 +489,42 @@ NodeId GraphicsScene::ensureCurrentFigure()
 {
     if (impl_->findNode(impl_->currentFigureId_) != nullptr)
         return impl_->currentFigureId_;
-    return createFigure();
+    const NodeId fid = createFigure();
+    raiseFigure(fid);
+    return fid;
+}
+
+void GraphicsScene::raiseFigure(NodeId figId, bool forceShowWindow)
+{
+    GraphicsNode *fn = impl_->findNode(figId);
+    if (!fn || fn->classId != ClassId::Figure)
+        return;
+    const Value vis = getProperty(figId, "Visible", impl_->mr_);
+    if (vis.isText() && asciiEqualNoCase(vis.toString(), "off"))
+        return;
+    ++impl_->figureRaiseSerial_;
+    impl_->lastRaisedFigureId_ = figId;
+    impl_->lastRaiseForcedShow_ = forceShowWindow;
+    impl_->emitEvent(SceneEventKind::CurrentChanged, kRootNodeId, figId, "RaiseFigure");
+}
+
+keel::u64 GraphicsScene::figureRaiseSerial() const noexcept
+{
+    return impl_->figureRaiseSerial_;
+}
+
+NodeId GraphicsScene::lastRaisedFigureId() const noexcept
+{
+    return (impl_->findNode(impl_->lastRaisedFigureId_) != nullptr)
+               ? impl_->lastRaisedFigureId_
+               : kInvalidNodeId;
+}
+
+bool GraphicsScene::lastRaisedForceShow() const noexcept
+{
+    return (impl_->findNode(impl_->lastRaisedFigureId_) != nullptr)
+               ? impl_->lastRaiseForcedShow_
+               : false;
 }
 
 void GraphicsScene::setCurrentFigure(NodeId figId)

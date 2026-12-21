@@ -92,6 +92,9 @@ GraphicsScene::SceneCheckpoint GraphicsScene::checkpoint(keel::Allocator *alloc)
     auto &st = *cp.state_;
     st.nextId = impl_->nextId_;
     st.currentFigureId = impl_->currentFigureId_;
+    st.figureRaiseSerial = impl_->figureRaiseSerial_;
+    st.lastRaisedFigureId = impl_->lastRaisedFigureId_;
+    st.lastRaiseForcedShow = impl_->lastRaiseForcedShow_;
     st.nodes = keel::Array<GraphicsNode>(a);
     st.nodes.reserve(impl_->nodes_.size());
     for (const auto &kv : impl_->nodes_) {
@@ -227,6 +230,9 @@ void GraphicsScene::restore(const SceneCheckpoint &cp)
     }
     impl_->nextId_ = st.nextId;
     impl_->currentFigureId_ = st.currentFigureId;
+    impl_->figureRaiseSerial_ = st.figureRaiseSerial;
+    impl_->lastRaisedFigureId_ = st.lastRaisedFigureId;
+    impl_->lastRaiseForcedShow_ = st.lastRaiseForcedShow;
     impl_->linkGroups_.clear();
     impl_->linkGroups_.reserve(st.linkGroups.size());
     for (const auto &g : st.linkGroups) {

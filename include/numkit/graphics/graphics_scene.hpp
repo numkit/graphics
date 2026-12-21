@@ -132,6 +132,19 @@ public:
     NodeId currentFigureId() const noexcept;
     NodeId ensureCurrentFigure();
     void setCurrentFigure(NodeId figId);
+    /// Requests raising `figId` to the foreground when visible, incrementing `figureRaiseSerial()` and `generation()`.
+    /// @param figId Target Figure node identifier.
+    /// @param forceShowWindow True when invoked via `shg` to surface even if auto-open is disabled.
+    void raiseFigure(NodeId figId, bool forceShowWindow = false);
+    /// Monotonic counter incremented when a visible figure is created or explicitly raised via `figure(...)` / `shg`.
+    /// @return Current figure-raise serial number.
+    keel::u64 figureRaiseSerial() const noexcept;
+    /// Node ID of the most recently raised visible figure (`kInvalidNodeId` if none or closed).
+    /// @return Most recently raised Figure node ID, or `kInvalidNodeId`.
+    NodeId lastRaisedFigureId() const noexcept;
+    /// Whether the most recent visible figure raise originated from `shg` and should force-show a closed viewer.
+    /// @return True if the last raise requested forcing the viewer window open.
+    bool lastRaisedForceShow() const noexcept;
     void clearFigure(NodeId figId, bool resetProps = false);
     void closeFigure(NodeId figId, bool force = false);
     void closeAllFigures(bool includeHidden = false, bool force = false);
@@ -192,6 +205,11 @@ public:
     void setProperty(NodeId id, keel::StringRef rawProp, const Value &val, keel::Allocator *mr = nullptr);
     void seedProperty(NodeId id, keel::StringRef canonicalProp, Value val, keel::Allocator *mr = nullptr);
     [[nodiscard]] const Value *peekExplicitProperty(NodeId id, keel::StringRef canonicalProp) const noexcept;
+    /// Returns a pointer to an explicitly set `default<Class><Prop>` value on node `id`, or `nullptr` if absent.
+    /// @param id Node identifier to inspect.
+    /// @param rawProp Default property key (e.g. `"DefaultAxesColorOrder"`).
+    /// @return Pointer to the stored default value, or `nullptr` if not set on `id` or if `rawProp` is a factory key.
+    [[nodiscard]] const Value *peekDefaultProperty(NodeId id, keel::StringRef rawProp) const noexcept;
     [[nodiscard]] Value getAllPropertiesStruct(NodeId id, keel::Allocator *mr = nullptr) const;
     [[nodiscard]] Value getSettableSpec(NodeId id, keel::StringRef rawProp, bool hasProp, keel::Allocator *mr = nullptr) const;
     bool hasProperty(NodeId id, keel::StringRef rawProp) const noexcept;

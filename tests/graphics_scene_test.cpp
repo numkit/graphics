@@ -261,6 +261,50 @@ TEST_P(GraphicsSceneTest, SceneChangeLogRecordsLifecycleEvents)
     EXPECT_TRUE(sawDeleted);
 }
 
+TEST_P(GraphicsSceneTest, FigureRaiseSerialStrictValidationAndShg)
+{
+    auto &scene = numkit::gfx::scene(engine);
+    const keel::u64 s0 = scene.figureRaiseSerial();
+
+    // Hidden figure must NOT raise.
+    eval("fh = figure('Visible', 'off', 'Name', 'Hidden');");
+    EXPECT_EQ(scene.figureRaiseSerial(), s0);
+
+    // Visible figure raises once.
+    eval("f1 = figure('Name', 'Vis1');");
+    const keel::u64 s1 = scene.figureRaiseSerial();
+    EXPECT_EQ(s1, s0 + 1u);
+    const auto id1 = scene.currentFigureId();
+    EXPECT_EQ(scene.lastRaisedFigureId(), id1);
+
+    // plot, set, and quiet set(groot, 'CurrentFigure', ...) must NOT raise.
+    eval("plot([1 2 3], [4 5 6]);"
+         "set(f1, 'Tag', 't1');"
+         "set(groot, 'CurrentFigure', fh);"
+         "set(groot, 'CurrentFigure', f1);");
+    EXPECT_EQ(scene.figureRaiseSerial(), s1);
+
+    // Explicit figure(1) raises even when Figure 1 is already current.
+    eval("figure(1);");
+    const keel::u64 s2 = scene.figureRaiseSerial();
+    EXPECT_EQ(s2, s1 + 1u);
+
+    // Explicit figure(fh) unhides a hidden figure and raises it.
+    eval("figure(fh);");
+    EXPECT_EQ(scene.figureRaiseSerial(), s2 + 1u);
+    EXPECT_EQ(scene.lastRaisedFigureId(), scene.currentFigureId());
+    EXPECT_TRUE(evalBool("strcmpi(get(fh, 'Visible'), 'on')"));
+
+    // shg raises current figure.
+    const keel::u64 s3 = scene.figureRaiseSerial();
+    eval("shg;");
+    EXPECT_EQ(scene.figureRaiseSerial(), s3 + 1u);
+
+    // Strict single-argument validation for figure(n) and figure(h).
+    EXPECT_THROW(eval("figure(1, 'Name', 'Invalid');"), numkit::Error);
+    EXPECT_THROW(eval("figure(f1, 'Name', 'Invalid');"), numkit::Error);
+}
+
 TEST_P(GraphicsSceneTest, Phase2All8ClassesExactPropertyCounts)
 {
     eval("f = figure('Visible', 'off');"
@@ -1684,6 +1728,85 @@ TEST_P(GraphicsSceneTest, ShadingModesUpdateSurfaceAndPatchChildren)
     EXPECT_DOUBLE_EQ(evalScalar("pfcF(1)"), 1.0);
     EXPECT_DOUBLE_EQ(evalScalar("pfcFac(1)"), 1.0);
     EXPECT_DOUBLE_EQ(evalScalar("pecFac(1)"), 0.0);
+}
+
+TEST_P(GraphicsSceneTest, ClfValidationFigureScalarShgForceShowAndDefaultPeek)
+{
+    eval("close all force;");
+    auto &sc = numkit::gfx::scene(engine);
+
+    eval("f1 = figure('Tag', 'A'); plot(1:4, [1 3 2 4]);"
+         "f2 = figure('Tag', 'B'); plot(1:4, [4 2 3 1]);"
+         "set(f1, 'DefaultAxesColorOrder', [1 0 0; 0 1 0; 0 0 1]);");
+    const numkit::gfx::NodeId fid1 = sc.findFigureByNumber(1);
+    const numkit::gfx::NodeId fid2 = sc.findFigureByNumber(2);
+    ASSERT_NE(fid1, numkit::gfx::kInvalidNodeId);
+    ASSERT_NE(fid2, numkit::gfx::kInvalidNodeId);
+    EXPECT_EQ(sc.currentFigureId(), fid2);
+    EXPECT_FALSE(sc.lastRaisedForceShow());
+    EXPECT_NE(sc.peekDefaultProperty(fid1, "DefaultAxesColorOrder"), nullptr);
+
+    // Non-existent figure number and non-figure handle must throw without clearing gcf.
+    bool caughtClf99 = false;
+    try {
+        eval("clf(99);");
+    } catch (const numkit::Error &e) {
+        caughtClf99 = (e.identifier() == "numkit:graphics:InvalidFigureHandle");
+    }
+    EXPECT_TRUE(caughtClf99);
+    EXPECT_EQ(sc.currentFigureId(), fid2);
+    EXPECT_EQ(evalScalar("numel(f2.Children)"), 1.0);
+
+    bool caughtClfAx = false;
+    try {
+        eval("axTmp = gca; clf(axTmp);");
+    } catch (const numkit::Error &e) {
+        caughtClfAx = (e.identifier() == "numkit:graphics:InvalidFigureHandle");
+    }
+    EXPECT_TRUE(caughtClfAx);
+
+    bool caughtClfOpt = false;
+    try {
+        eval("clf(f1, 'invalid_opt');");
+    } catch (const numkit::Error &e) {
+        caughtClfOpt = (e.identifier() == "numkit:clf:InvalidOption");
+    }
+    EXPECT_TRUE(caughtClfOpt);
+
+    // Non-scalar handle array passed to figure([f1, f2]) must throw InvalidFigureHandle.
+    bool caughtNonScalar = false;
+    try {
+        eval("figure([f1, f2]);");
+    } catch (const numkit::Error &e) {
+        caughtNonScalar = (e.identifier() == "numkit:graphics:InvalidFigureHandle");
+    }
+    EXPECT_TRUE(caughtNonScalar);
+
+    // clf(f1) activates f1 as gcf without incrementing figureRaiseSerial, and keeps DefaultAxesColorOrder.
+    const keel::u64 serialBeforeClf = sc.figureRaiseSerial();
+    eval("clf(f1);");
+    EXPECT_EQ(sc.currentFigureId(), fid1);
+    EXPECT_EQ(sc.figureRaiseSerial(), serialBeforeClf);
+    EXPECT_EQ(evalScalar("numel(f1.Children)"), 0.0);
+    EXPECT_NE(sc.peekDefaultProperty(fid1, "DefaultAxesColorOrder"), nullptr);
+
+    // clf(f1, 'reset') clears Figure defaults including DefaultAxesColorOrder.
+    eval("clf(f1, 'reset');");
+    EXPECT_EQ(sc.peekDefaultProperty(fid1, "DefaultAxesColorOrder"), nullptr);
+
+    // shg sets lastRaisedForceShow() == true; subsequent figure(f2) clears it back to false.
+    eval("shg;");
+    EXPECT_TRUE(sc.lastRaisedForceShow());
+    eval("figure(f2);");
+    EXPECT_FALSE(sc.lastRaisedForceShow());
+    EXPECT_EQ(sc.lastRaisedFigureId(), fid2);
+
+    // String scalar "off" works for DefaultFigureIntegerHandle.
+    eval("set(groot, 'DefaultFigureIntegerHandle', \"off\");"
+         "fStr = figure('Visible', 'off');"
+         "numStr = fStr.Number;"
+         "set(groot, 'DefaultFigureIntegerHandle', 'remove');");
+    EXPECT_TRUE(evalBool("isempty(numStr)"));
 }
 
 INSTANTIATE_DUAL(GraphicsSceneTest);

@@ -2,6 +2,7 @@
 #include "register/extra/extra_common.hpp"
 
 #include <keel/array.h>
+#include <numkit/sys/host_hooks.hpp>
 
 namespace numkit::gfx::detail {
 
@@ -349,6 +350,41 @@ void scene_surfl(keel::ArrayRef<Value> args, keel::usize nargout,
     scene_lighting(keel::ArrayRef<Value>(lt, 1), 0, keel::MutArrayRef<Value>(dummy, 1), ctx);
 }
 
+void scene_drawnow(keel::ArrayRef<Value> args, keel::usize nargout,
+                   keel::MutArrayRef<Value> outs, CallContext &ctx)
+{
+    argcheck::checkNargin(args.size(), 0u, 2u, "drawnow");
+    argcheck::checkNargout(nargout, 0u, "drawnow");
+    bool limitRate = false;
+    bool allowCallbacks = true;
+    for (keel::usize i = 0u; i < args.size(); ++i) {
+        if (!args[i].isText()) {
+            throw numkit::Error("drawnow: optional modifiers must be text strings.",
+                                0, 0, "drawnow", "", "numkit:drawnow:InvalidOption");
+        }
+        keel::String mod = args[i].toString();
+        mod.to_ascii_lower_in_place();
+        if (mod == "limitrate") {
+            limitRate = true;
+        } else if (mod == "nocallbacks" || mod == "expose") {
+            allowCallbacks = false;
+        } else if (mod == "update") {
+            // Accepted standard modifier; requests graphics flush without extra throttling.
+        } else {
+            throw numkit::Error(
+                keel::format("drawnow: unrecognized option '{}'.", mod).c_str(),
+                0, 0, "drawnow", "", "numkit:drawnow:InvalidOption");
+        }
+    }
+    const sys::DrawnowMode mode = limitRate
+        ? sys::DrawnowMode::LimitRate
+        : (allowCallbacks ? sys::DrawnowMode::Full : sys::DrawnowMode::NoCallbacks);
+    coreEngine(ctx).notifyDrawnow(mode, allowCallbacks);
+    if (!outs.empty()) {
+        outs[0] = Value();
+    }
+}
+
 constexpr SceneBuiltinEntry kEntries[] = {
     {"layout", "waitbar",      &scene_waitbar},
     {"layout", "whitebg",      &scene_whitebg},
@@ -362,7 +398,7 @@ constexpr SceneBuiltinEntry kEntries[] = {
     {"layout", "pbaspect",     &scene_pbaspect},
     {"layout", "linkprop",     &builtinNoopRet1},
     {"layout", "linkdata",     &builtinNoopRet1},
-    {"layout", "drawnow",      &builtinNoop},
+    {"layout", "drawnow",      &scene_drawnow},
     {"layout", "camzoom",      &builtinNoop},
     {"layout", "camorbit",     &builtinNoop},
     {"layout", "campan",       &builtinNoop},

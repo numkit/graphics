@@ -379,6 +379,20 @@ Value GraphicsScene::getProperty(NodeId id, keel::StringRef rawProp, keel::Alloc
 }
 
 
+const Value *GraphicsScene::peekDefaultProperty(NodeId id, keel::StringRef rawProp) const noexcept
+{
+    const GraphicsNode *n = impl_->findNode(id);
+    if (!n)
+        return nullptr;
+    bool isFactory = false;
+    ClassId targetCls = ClassId::Placeholder;
+    const PropertySpec *defSpec = nullptr;
+    keel::String canonKey;
+    if (!impl_->parseDefaultKey(rawProp, isFactory, targetCls, defSpec, canonKey) || isFactory)
+        return nullptr;
+    return n->defaults.get(canonKey);
+}
+
 Value GraphicsScene::getAllPropertiesStruct(NodeId id, keel::Allocator *mr) const
 {
     auto *res = mr ? mr : impl_->mr_;

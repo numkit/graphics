@@ -16,6 +16,7 @@
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/graphics/library.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
@@ -306,6 +307,25 @@ void builtin_lsline(keel::ArrayRef<Value>, keel::usize nargout, keel::MutArrayRe
     outs[0] = (nargout >= 1) ? sc.makeHandleValue(lid, ctx.engine->allocator()) : Value();
 }
 
+void builtin_shg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs,
+                 CallContext &ctx)
+{
+    argcheck::checkNargin(args.size(), 0u, 0u, "shg");
+    argcheck::checkNargout(nargout, 0u, "shg");
+    auto &sc = gfx::scene(coreEngine(ctx));
+    auto *mr = ctx.engine->allocator();
+    const gfx::NodeId cur = sc.currentFigureId();
+    if (cur != gfx::kInvalidNodeId && sc.hasNode(cur)) {
+        const Value vis = sc.getProperty(cur, "Visible", mr);
+        if (vis.isText() && vis.toString().equals_ignore_ascii_case("off"))
+            sc.setProperty(cur, "Visible", Value::fromString("on", mr), mr);
+        sc.raiseFigure(cur, /*forceShowWindow=*/true);
+    }
+    if (!outs.empty()) {
+        outs[0] = Value();
+    }
+}
+
 constexpr BuiltinEntry kHandleAccessorFns[] = {
     {"set",        &builtin_set},
     {"get",        &builtin_get},
@@ -317,7 +337,7 @@ constexpr BuiltinEntry kHandleAccessorFns[] = {
 };
 
 constexpr BuiltinEntry kMiscGfxFns[] = {
-    {"shg",            &gfx::detail::builtinNoop},
+    {"shg",            &builtin_shg},
     {"refreshdata",    &gfx::detail::builtinNoop},
     {"datetick",       &gfx::detail::builtinNoop},
     {"uicontrol",      &builtin_uicontrol},

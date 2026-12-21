@@ -229,6 +229,7 @@ void registerOneSceneClass(Engine &engine, ClassId cid)
         if (cid == ClassId::Figure) {
             const NodeId fid = scene.createFigure();
             applyNameValuePairs(scene, fid, args, 0, mr);
+            scene.raiseFigure(fid);
             return scene.makeHandleValue(fid, mr);
         }
         if (cid == ClassId::Axes) {
@@ -299,28 +300,47 @@ void scene_figure(keel::ArrayRef<Value> args, keel::usize nargout,
     if (args.empty() || args[0].isText() || args[0].isStruct()) {
         fid = scene.createFigure();
         nvStart = 0;
-    } else if (NodeId existingId = kInvalidNodeId; extractSceneHandle(args[0], existingId)) {
-        if (scene.classOf(existingId) != ClassId::Figure)
-            throw Error("figure: handle must be a valid Figure object.",
+        if (nvStart < args.size())
+            applyNameValuePairs(scene, fid, args, nvStart, mr);
+        scene.raiseFigure(fid);
+    } else if (args[0].isObject()) {
+        NodeId existingId = kInvalidNodeId;
+        if (numkit::objects::count(args[0]) != 1u ||
+            !extractSceneHandle(args[0], existingId, /*requireScalar=*/true) ||
+            !scene.hasNode(existingId) || scene.classOf(existingId) != ClassId::Figure) {
+            throw Error("figure: handle must be a valid scalar Figure object.",
                         0, 0, "figure", "", "numkit:graphics:InvalidFigureHandle");
+        }
+        if (args.size() > 1u)
+            throw Error("figure: too many input arguments.",
+                        0, 0, "figure", "", "numkit:figure:TooManyInputs");
+        const Value vis = scene.getProperty(existingId, "Visible", mr);
+        if (vis.isText() && vis.toString().equals_ignore_ascii_case("off"))
+            scene.setProperty(existingId, "Visible", Value::fromString("on", mr), mr);
         scene.setCurrentFigure(existingId);
+        scene.raiseFigure(existingId);
         fid = existingId;
-        nvStart = 1;
     } else if (args[0].isNumeric() && !args[0].isComplex() && args[0].numel() == 1) {
         const keel::f64 raw = args[0].toScalar();
         if (!keel::is_finite(raw) || raw < 1.0 || raw != keel::floor(raw)) {
             throw Error("figure: figure number must be a positive integer.",
                         0, 0, "figure", "", "numkit:graphics:InvalidFigureNumber");
         }
-        fid = scene.createOrActivateFigure(keel::as<keel::i32>(raw));
-        nvStart = 1;
+        if (args.size() > 1u)
+            throw Error("figure: too many input arguments.",
+                        0, 0, "figure", "", "numkit:figure:TooManyInputs");
+        bool created = false;
+        fid = scene.createOrActivateFigure(keel::as<keel::i32>(raw), &created);
+        if (!created) {
+            const Value vis = scene.getProperty(fid, "Visible", mr);
+            if (vis.isText() && vis.toString().equals_ignore_ascii_case("off"))
+                scene.setProperty(fid, "Visible", Value::fromString("on", mr), mr);
+        }
+        scene.raiseFigure(fid);
     } else {
         throw Error("figure: first argument must be a Figure handle, positive integer, or Name-Value pair.",
                     0, 0, "figure", "", "numkit:graphics:InvalidArgument");
     }
-
-    if (nvStart < args.size())
-        applyNameValuePairs(scene, fid, args, nvStart, mr);
 
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(fid, mr) : Value();
 }
@@ -387,34 +407,53 @@ void scene_gobjects(keel::ArrayRef<Value> args, keel::usize,
 void scene_clf(keel::ArrayRef<Value> args, keel::usize nargout,
                keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
+    argcheck::checkNargin(args.size(), 0u, 2u, "clf");
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
 
+    bool hasExplicitTarget = false;
     NodeId targetFig = kInvalidNodeId;
     bool doReset = false;
-    keel::usize idx = 0;
-    if (idx < args.size()) {
-        if (NodeId hid = kInvalidNodeId; extractSceneHandle(args[idx], hid)) {
-            targetFig = hid;
-            ++idx;
-        } else if (args[idx].isNumeric() && args[idx].numel() == 1) {
-            keel::f64 figNum = 0.0;
-            if (!args[idx].isComplex()) {
-                figNum = args[idx].toScalar();
-            } else {
-                keel::ArenaTemp scratch = keel::get_scratch(mr);
-                figNum = numkit::coerce::viewDouble(args[idx], scratch)[0];
+    keel::usize idx = 0u;
+    if (idx < args.size() && !args[idx].isText()) {
+        hasExplicitTarget = true;
+        if (args[idx].isObject()) {
+            if (!extractSceneHandle(args[idx], targetFig, /*requireScalar=*/true) ||
+                !scene.hasNode(targetFig) || scene.classOf(targetFig) != ClassId::Figure) {
+                throw Error("clf: handle must be a valid scalar Figure object.",
+                            0, 0, "clf", "", "numkit:graphics:InvalidFigureHandle");
             }
-            targetFig = scene.findFigureByNumber(keel::as<keel::i32>(figNum));
-            ++idx;
+        } else if (args[idx].isNumeric() && !args[idx].isComplex() && args[idx].numel() == 1u) {
+            const keel::f64 raw = args[idx].toScalar();
+            if (!keel::is_finite(raw) || raw < 1.0 || raw != keel::floor(raw)) {
+                throw Error("clf: figure number must be a positive integer.",
+                            0, 0, "clf", "", "numkit:graphics:InvalidFigureHandle");
+            }
+            targetFig = scene.findFigureByNumber(keel::as<keel::i32>(raw));
+            if (targetFig == kInvalidNodeId) {
+                throw Error("clf: figure number does not exist.",
+                            0, 0, "clf", "", "numkit:graphics:InvalidFigureHandle");
+            }
+        } else {
+            throw Error("clf: invalid figure handle or option.",
+                        0, 0, "clf", "", "numkit:graphics:InvalidFigureHandle");
+        }
+        ++idx;
+    }
+    if (idx < args.size()) {
+        if (idx + 1u == args.size() && args[idx].isText() &&
+            asciiEqualNoCase(args[idx].toString(), "reset")) {
+            doReset = true;
+        } else {
+            throw Error("clf: unrecognized option (expected 'reset').",
+                        0, 0, "clf", "", "numkit:clf:InvalidOption");
         }
     }
-    if (idx < args.size() && args[idx].isText()) {
-        if (asciiEqualNoCase(args[idx].toString(), "reset"))
-            doReset = true;
-    }
-    if (targetFig == kInvalidNodeId)
+    if (hasExplicitTarget) {
+        scene.setCurrentFigure(targetFig);
+    } else {
         targetFig = scene.ensureCurrentFigure();
+    }
 
     scene.clearFigure(targetFig, doReset);
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(targetFig, mr) : Value();

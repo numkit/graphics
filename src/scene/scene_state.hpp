@@ -113,6 +113,9 @@ struct GraphicsScene::SceneCheckpoint::State {
     keel::Array<GraphicsNode> nodes;
     NodeId nextId = 2;
     NodeId currentFigureId = kInvalidNodeId;
+    keel::u64 figureRaiseSerial = 0;
+    NodeId lastRaisedFigureId = kInvalidNodeId;
+    bool lastRaiseForcedShow = false;
     keel::Array<AxisLinkGroup> linkGroups;
 };
 
@@ -122,6 +125,9 @@ struct GraphicsScene::Impl {
     keel::HashMap<NodeId, GraphicsNode> nodes_;
     NodeId nextId_ = 2;
     NodeId currentFigureId_ = kInvalidNodeId;
+    keel::u64 figureRaiseSerial_ = 0;
+    NodeId lastRaisedFigureId_ = kInvalidNodeId;
+    bool lastRaiseForcedShow_ = false;
     keel::u64 generation_ = 0;
     bool changeLogEnabled_ = true;
     bool inSyncGuard_ = false;
