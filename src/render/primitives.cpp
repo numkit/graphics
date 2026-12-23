@@ -80,10 +80,17 @@ void renderFigureAnnotations(const FigureState &fig, keel::i32 W, keel::i32 H,
             const keel::f64 y0p = keel::min(ay0, ay1), y1p = keel::max(ay0, ay1);
             if (an.hasFaceColor)
                 addRectPoly(out, x0p, y0p, x1p, y1p, an.faceColor, true);
-            addRectLine(out, x0p, y0p, x1p, y1p, an.color, strokeW);
+            if (an.hasEdge)
+                addRectLine(out, x0p, y0p, x1p, y1p, an.color, strokeW);
             if (an.type == "textbox" && !an.text.empty()) {
-                addAlignedText(out, an.text, x0p + 6.0 * uiScale, (y0p + y1p) * 0.5,
-                               an.fontSize * ptToPx, kTextCol, RenderHAlign::Left, TextVAlign::Middle,
+                const keel::f64 tx = (an.halign == RenderHAlign::Center) ? (0.5 * (x0p + x1p))
+                                   : ((an.halign == RenderHAlign::Right) ? (x1p - 6.0 * uiScale) : (x0p + 6.0 * uiScale));
+                const TextVAlign tv = (an.valign == RenderVAlign::Top) ? TextVAlign::Top
+                                    : ((an.valign == RenderVAlign::Bottom) ? TextVAlign::Baseline : TextVAlign::Middle);
+                const keel::f64 ty = (tv == TextVAlign::Top) ? (y0p + 4.0 * uiScale)
+                                   : ((tv == TextVAlign::Baseline) ? (y1p - 4.0 * uiScale) : (0.5 * (y0p + y1p)));
+                addAlignedText(out, an.text, tx, ty,
+                               an.fontSize * ptToPx, an.hasEdge ? an.color : kTextCol, an.halign, tv,
                                false, an.fontBold, an.fontName, an.fontItalic);
             }
         } else if (an.type == "ellipse") {
@@ -97,7 +104,7 @@ void renderFigureAnnotations(const FigureState &fig, keel::i32 W, keel::i32 H,
                 ey.push_back(cy + ry * keel::sin(t));
             }
             if (an.hasFaceColor) addPoly(out, ex, ey, an.faceColor, true);
-            addLine(out, ex, ey, an.color, strokeW);
+            if (an.hasEdge) addLine(out, ex, ey, an.color, strokeW);
         }
     }
 }

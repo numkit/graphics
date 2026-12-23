@@ -158,33 +158,76 @@ void renderPolarAxes(const RenderAxes &ax, const Rect &plot,
         const bool mkHasFill = ds.hasMarkerFaceColor || ds.markerFaceAuto;
         const RenderRgb mkFill = ds.hasMarkerFaceColor ? ds.markerFaceColor : col;
 
-        if (ds.kind == RenderChartKind::Bar) {
-            const keel::f64 bw = n > 1 ? keel::abs(ds.x[1] - ds.x[0])
-                                       : (keel::kTau / keel::as<keel::f64>(keel::max<keel::usize>(1, n)));
+        if (ds.kind == RenderChartKind::Bar || ds.kind == RenderChartKind::Histogram) {
+            const keel::f64 bw = (ds.binWidth > 0.0)
+                ? ds.binWidth
+                : (n > 1 ? keel::abs(ds.x[1] - ds.x[0])
+                         : (keel::kTau / keel::as<keel::f64>(keel::max<keel::usize>(1, n))));
+            const keel::f64 halfSpan = (ds.kind == RenderChartKind::Histogram) ? (bw * 0.5) : (bw * 0.45);
+            RenderRgb face = ds.hasFaceColor ? ds.faceColor : col;
+            if (ds.faceAlpha < 1.0) {
+                const keel::f64 a = keel::clamp(ds.faceAlpha, 0.0, 1.0);
+                const RenderRgb bg = plotBoxBgFor(darkSurface);
+                face = blendRgb(face, bg, a);
+            }
+            const RenderRgb edge = ds.hasEdgeColor ? ds.edgeColor : axisColFor(darkSurface);
             for (keel::usize k = 0; k < n; ++k) {
                 if (!keel::is_finite(ds.x[k]) || !keel::is_finite(ds.y[k]) || ds.y[k] <= rlo)
                     continue;
                 keel::Array<keel::f64> wx, wy;
+                wx.reserve(11); wy.reserve(11);
                 wx.push_back(cx);
                 wy.push_back(cy);
-                for (keel::i32 s = 0; s <= 6; ++s) {
-                    const keel::f64 th = ds.x[k] - bw * 0.45 + (bw * 0.9 * keel::as<keel::f64>(s)) / 6.0;
+                for (keel::i32 s = 0; s <= 8; ++s) {
+                    const keel::f64 th = ds.x[k] - halfSpan + (2.0 * halfSpan * keel::as<keel::f64>(s)) / 8.0;
                     keel::f64 px = 0.0, py = 0.0;
                     polarPt(th, ds.y[k], px, py);
                     wx.push_back(px);
                     wy.push_back(py);
                 }
-                addPoly(out, wx, wy, col, true);
+                addPoly(out, wx, wy, face, true);
+                if (!ds.edgeNone) {
+                    wx.push_back(cx);
+                    wy.push_back(cy);
+                    addLine(out, wx, wy, edge, keel::max(0.65, 0.65 * uiScale));
+                }
             }
         } else if (ds.kind == RenderChartKind::Scatter) {
+            const keel::StringRef mk = ds.marker.empty() ? keel::StringRef("o") : ds.marker.as_ref();
+            keel::f64 cLo = ax.hasCLim ? ax.cLo : +keel::kInf;
+            keel::f64 cHi = ax.hasCLim ? ax.cHi : -keel::kInf;
+            if (!ax.hasCLim && ds.cdataCols == 1 && !ds.cdata.empty()) {
+                for (keel::f64 cv : ds.cdata) {
+                    if (keel::is_finite(cv)) { cLo = keel::min(cLo, cv); cHi = keel::max(cHi, cv); }
+                }
+                if (!(cHi > cLo)) { cLo = 0.0; cHi = 1.0; }
+            }
+            const keel::f64 cSpan = (cHi > cLo) ? (cHi - cLo) : 1.0;
+            const bool hasPerPtC = !ds.cdata.empty();
             for (keel::usize k = 0; k < n; ++k) {
                 if (!keel::is_finite(ds.x[k]) || !keel::is_finite(ds.y[k]))
                     continue;
                 keel::f64 px = 0.0, py = 0.0;
                 polarPt(ds.x[k], ds.y[k], px, py);
-                addMarker(out, px, py, ms, mkEdge,
-                          ds.marker.empty() ? keel::StringRef("o") : ds.marker.as_ref(),
-                          mkHasFill, mkFill, ds.markerEdgeNone, lw);
+                const keel::f64 sz = (k < ds.sizes.size() && ds.sizes[k] > 0.0)
+                    ? keel::max(2.5, keel::sqrt(ds.sizes[k]) * ptToPx)
+                    : ms;
+                RenderRgb ptCol = col;
+                if (hasPerPtC) {
+                    if (ds.cdataCols == 3 && (k * 3 + 2) < ds.cdata.size()) {
+                        auto c255 = [](keel::f64 d) noexcept -> keel::u8 {
+                            return keel::as<keel::u8>(keel::clamp(keel::round_i64(d * 255.0), keel::i64(0), keel::i64(255)));
+                        };
+                        ptCol = RenderRgb(c255(ds.cdata[k * 3]), c255(ds.cdata[k * 3 + 1]), c255(ds.cdata[k * 3 + 2]));
+                    } else if (ds.cdataCols == 1 && k < ds.cdata.size() && keel::is_finite(ds.cdata[k])) {
+                        ptCol = sampleColormap((ds.cdata[k] - cLo) / cSpan, ax.colormapName.as_ref(), ax.customColormap.as_ref());
+                    }
+                }
+                const bool ptHasFill = ds.hasMarkerFaceColor || ds.markerFaceAuto || ds.markerFaceFlat;
+                const RenderRgb ptFill = ds.hasMarkerFaceColor ? ds.markerFaceColor : ptCol;
+                const RenderRgb ptEdge = ds.hasMarkerEdgeColor ? ds.markerEdgeColor : ptCol;
+                const bool ptNoEdge = ds.markerEdgeNone || (ds.markerFaceFlat && !ds.hasMarkerEdgeColor);
+                addMarker(out, px, py, sz, ptEdge, mk, ptHasFill, ptFill, ptNoEdge, lw);
             }
         } else {
             keel::Array<keel::f64> px, py;

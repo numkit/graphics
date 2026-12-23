@@ -326,6 +326,7 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
         const keel::f64 plotWPt = (tf.plot.x1 - tf.plot.x0) / keel::max(uiScale, 1e-6);
         const bool thinLogX = tf.xr.log && ax.xTickLabels.empty() && tx.size() >= 4
                               && (plotWPt / keel::as<keel::f64>(tx.size() - 1) < 68.0);
+        keel::f64 maxXTickH = tickCapH;
         for (keel::usize k = 0; k < tx.size(); ++k) {
             const keel::f64 v = tx[k];
             if (v < tf.xr.lo - xEps || v > tf.xr.hi + xEps) continue;
@@ -344,6 +345,8 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
                 const keel::f64 rad = ax.xTickRotation * (keel::kPi / 180.0);
                 const keel::f64 cs = keel::cos(rad), sn = keel::sin(rad);
                 const keel::f64 rotTopY = tf.plot.y1 + tickGap + 1.5 * uiScale;
+                const keel::f64 projH = tw * keel::abs(sn) + tickCapH * keel::abs(cs);
+                if (projH > maxXTickH) maxXTickH = projH;
                 keel::f64 ox = p, oy = rotTopY;
                 if (ax.xTickRotation > 0.0 && ax.xTickRotation < 180.0) {
                     // Anchor visual top-right corner of rotated glyph box at (p, rotTopY).
@@ -417,7 +420,7 @@ void renderAxesChrome(const RenderAxes &ax, const PlotTransform &tf,
             keel::StringRef xlFam;
             resolveLabelFont(ax.xlabelFont, xlFS, xlBold, xlItalic, xlFam);
             addAlignedText(out, ax.xlabel, (tf.plot.x0 + tf.plot.x1) * 0.5,
-                           tf.plot.y1 + tickGap + tickCapH + 6.0 * uiScale, xlFS, textCol,
+                           tf.plot.y1 + tickGap + maxXTickH + 6.0 * uiScale, xlFS, textCol,
                            RenderHAlign::Center, TextVAlign::Top, false, xlBold, xlFam, xlItalic);
         }
         if (!ax.ylabel.empty()) {

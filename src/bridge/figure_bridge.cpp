@@ -3,6 +3,7 @@
 #include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
+#include <keel/format.h>
 #include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
@@ -414,6 +415,17 @@ void projectFigureAnnotation(const GraphicsScene &scene, NodeId cid,
         return;
     RenderAnnotation an;
     an.type = keel::String::from("textbox");
+    if (scene.hasProperty(cid, "Tag")) {
+        const Value tv = scene.getProperty(cid, "Tag", mr);
+        if (tv.isText()) {
+            keel::String tag = tv.toString();
+            tag.to_ascii_lower_in_place();
+            if (tag == "textbox" || tag == "rectangle" || tag == "ellipse" ||
+                tag == "line" || tag == "arrow" || tag == "textarrow") {
+                an.type = keel::move(tag);
+            }
+        }
+    }
     {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(pos, scratch);
@@ -425,17 +437,158 @@ void projectFigureAnnotation(const GraphicsScene &scene, NodeId cid,
     if (scene.hasProperty(cid, "String"))
         an.text = detail::extractMultilineText(scene.getProperty(cid, "String", mr));
     an.fontSize = detail::bridgeFontSizeInPoints(scene, cid, figHeightPt, mr);
-    if (scene.hasProperty(cid, "FontName"))
-        an.fontName = scene.getProperty(cid, "FontName", mr).toString();
-    if (scene.hasProperty(cid, "FontWeight"))
-        an.fontBold = asciiEqualNoCase(scene.getProperty(cid, "FontWeight", mr).toString(), "bold");
-    if (scene.hasProperty(cid, "FontAngle"))
-        an.fontItalic = asciiEqualNoCase(scene.getProperty(cid, "FontAngle", mr).toString(), "italic");
-    if (scene.hasProperty(cid, "EdgeColor"))
-        detail::extractRgb(scene.getProperty(cid, "EdgeColor", mr), an.color);
+    if (scene.hasProperty(cid, "FontName")) {
+        const Value fn = scene.getProperty(cid, "FontName", mr);
+        if (fn.isText()) an.fontName = fn.toString();
+    }
+    if (scene.hasProperty(cid, "FontWeight")) {
+        const Value fw = scene.getProperty(cid, "FontWeight", mr);
+        an.fontBold = fw.isText() && asciiEqualNoCase(fw.toString(), "bold");
+    }
+    if (scene.hasProperty(cid, "FontAngle")) {
+        const Value fa = scene.getProperty(cid, "FontAngle", mr);
+        an.fontItalic = fa.isText() && asciiEqualNoCase(fa.toString(), "italic");
+    }
+    if (scene.hasProperty(cid, "EdgeColor")) {
+        const Value ec = scene.getProperty(cid, "EdgeColor", mr);
+        if (ec.isText() && asciiEqualNoCase(ec.toString(), "none"))
+            an.hasEdge = false;
+        else
+            an.hasEdge = detail::extractRgb(ec, an.color);
+    }
     if (scene.hasProperty(cid, "BackgroundColor"))
         an.hasFaceColor = detail::extractRgb(scene.getProperty(cid, "BackgroundColor", mr), an.faceColor);
+    if (scene.hasProperty(cid, "HorizontalAlignment")) {
+        const Value hv = scene.getProperty(cid, "HorizontalAlignment", mr);
+        if (hv.isText()) {
+            const keel::String ha = hv.toString();
+            if (asciiEqualNoCase(ha, "center")) an.halign = RenderHAlign::Center;
+            else if (asciiEqualNoCase(ha, "right")) an.halign = RenderHAlign::Right;
+            else an.halign = RenderHAlign::Left;
+        }
+    }
+    if (scene.hasProperty(cid, "VerticalAlignment")) {
+        const Value vv = scene.getProperty(cid, "VerticalAlignment", mr);
+        if (vv.isText()) {
+            const keel::String va = vv.toString();
+            if (asciiEqualNoCase(va, "top")) an.valign = RenderVAlign::Top;
+            else if (asciiEqualNoCase(va, "bottom")) an.valign = RenderVAlign::Bottom;
+            else an.valign = RenderVAlign::Middle;
+        }
+    }
     out.annotations.push_back(keel::move(an));
+}
+
+void projectHeatmapChart(const GraphicsScene &scene, NodeId hmId, NodeId figId,
+                         keel::f64 figHeight, RenderAxes &dst, keel::Allocator *mr)
+{
+    keel::unused(figHeight);
+    dst.boxOn = true;
+    dst.yReverse = true;
+    dst.hasPosition = true;
+    dst.posLeft = 0.14; dst.posBottom = 0.14; dst.posWidth = 0.70; dst.posHeight = 0.74;
+    if (scene.hasProperty(hmId, "Position")) {
+        const Value pos = scene.getProperty(hmId, "Position", mr);
+        if (pos.isNumeric() && pos.numel() >= 4) {
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const auto pv = coerce::viewDouble(pos, scratch);
+            dst.posLeft = pv[0]; dst.posBottom = pv[1]; dst.posWidth = pv[2]; dst.posHeight = pv[3];
+        }
+    }
+    if (scene.hasProperty(hmId, "Title")) dst.title = detail::extractMultilineText(scene.getProperty(hmId, "Title", mr));
+    if (scene.hasProperty(hmId, "XLabel")) dst.xlabel = detail::extractMultilineText(scene.getProperty(hmId, "XLabel", mr));
+    if (scene.hasProperty(hmId, "YLabel")) dst.ylabel = detail::extractMultilineText(scene.getProperty(hmId, "YLabel", mr));
+    const Value cbv = scene.hasProperty(hmId, "ColorbarVisible") ? scene.getProperty(hmId, "ColorbarVisible", mr) : Value();
+    const bool cbVis = !cbv.isText() || !asciiEqualNoCase(cbv.toString(), "off");
+    if (cbVis) dst.colorbarLocation = keel::String::from("eastoutside");
+    projectColormap(scene, hmId, dst, mr);
+    if (dst.customColormap.empty() && dst.colormapName.empty())
+        projectColormap(scene, figId, dst, mr);
+
+    const Value cd = scene.hasProperty(hmId, "ColorData") ? scene.getProperty(hmId, "ColorData", mr) : Value();
+    const keel::usize rows = cd.dims().rows();
+    const keel::usize cols = cd.dims().cols();
+    if (rows == 0 || cols == 0) return;
+
+    dst.hasXLim = true; dst.xLo = 0.5; dst.xHi = keel::as<keel::f64>(cols) + 0.5;
+    dst.hasYLim = true; dst.yLo = 0.5; dst.yHi = keel::as<keel::f64>(rows) + 0.5;
+    if (cols <= 48) {
+        for (keel::usize c = 0; c < cols; ++c) dst.xTicks.push_back(keel::as<keel::f64>(c + 1));
+        if (scene.hasProperty(hmId, "XDisplayLabels"))
+            dst.xTickLabels = detail::extractStringList(scene.getProperty(hmId, "XDisplayLabels", mr));
+    }
+    if (rows <= 48) {
+        for (keel::usize r = 0; r < rows; ++r) dst.yTicks.push_back(keel::as<keel::f64>(r + 1));
+        if (scene.hasProperty(hmId, "YDisplayLabels"))
+            dst.yTickLabels = detail::extractStringList(scene.getProperty(hmId, "YDisplayLabels", mr));
+    }
+
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto cdv = coerce::viewDouble(cd, scratch);
+    keel::f64 lo = keel::Limits<keel::f64>::infinity();
+    keel::f64 hi = -keel::Limits<keel::f64>::infinity();
+    if (scene.hasProperty(hmId, "ColorLimits")) {
+        const Value cl = scene.getProperty(hmId, "ColorLimits", mr);
+        if (cl.isNumeric() && cl.numel() >= 2) {
+            const auto clv = coerce::viewDouble(cl, scratch);
+            if (keel::is_finite(clv[0]) && keel::is_finite(clv[1]) && clv[1] > clv[0]) {
+                lo = clv[0]; hi = clv[1];
+            }
+        }
+    }
+    if (!keel::is_finite(lo) || !keel::is_finite(hi) || !(hi > lo)) {
+        lo = keel::Limits<keel::f64>::infinity();
+        hi = -keel::Limits<keel::f64>::infinity();
+        for (keel::usize k = 0; k < rows * cols; ++k) {
+            if (keel::is_finite(cdv[k])) { lo = keel::min(lo, cdv[k]); hi = keel::max(hi, cdv[k]); }
+        }
+        if (!keel::is_finite(lo) || !keel::is_finite(hi)) { lo = 0.0; hi = 1.0; }
+        if (!(hi > lo)) hi = lo + 1.0;
+    }
+    dst.hasCLim = true; dst.cLo = lo; dst.cHi = hi;
+
+    RenderDataset ds;
+    ds.kind = RenderChartKind::ImageIndexed;
+    ds.imageRows = rows;
+    ds.imageCols = cols;
+    ds.cmin = lo;
+    ds.cmax = hi;
+    ds.imagePixels.resize(rows * cols, 255u);
+    const keel::f64 span = hi - lo;
+    for (keel::usize r = 0; r < rows; ++r) {
+        for (keel::usize c = 0; c < cols; ++c) {
+            const keel::f64 v = cdv[r + c * rows];
+            ds.imagePixels[c * rows + r] = !keel::is_finite(v)
+                ? 255u
+                : keel::as<keel::u8>(keel::clamp(keel::round_i64(((v - lo) / span) * 254.0), keel::i64(0), keel::i64(254)));
+        }
+    }
+    dst.datasets.push_back(keel::move(ds));
+
+    const bool cellLblVis = !scene.hasProperty(hmId, "CellLabelVisible") ||
+        !asciiEqualNoCase(scene.getProperty(hmId, "CellLabelVisible", mr).toString(), "off");
+    if (cellLblVis && rows <= 24 && cols <= 24) {
+        for (keel::usize r = 0; r < rows; ++r) {
+            for (keel::usize c = 0; c < cols; ++c) {
+                const keel::f64 v = cdv[r + c * rows];
+                if (!keel::is_finite(v)) continue;
+                RenderDataset txt;
+                txt.kind = RenderChartKind::Text;
+                txt.handleVisible = false;
+                txt.x.push_back(keel::as<keel::f64>(c + 1));
+                txt.y.push_back(keel::as<keel::f64>(r + 1));
+                char buf[32];
+                txt.label = keel::String::from(keel::format_f64_general_to(v, 3, buf));
+                txt.fontSize = (rows > 12 || cols > 12) ? 7.5 : 9.0;
+                txt.halign = RenderHAlign::Center;
+                txt.valign = RenderVAlign::Middle;
+                const keel::f64 t = keel::clamp((v - lo) / span, 0.0, 1.0);
+                txt.color = (t < 0.45) ? RenderRgb(245, 248, 252) : RenderRgb(20, 24, 30);
+                txt.hasColor = true;
+                dst.datasets.push_back(keel::move(txt));
+            }
+        }
+    }
 }
 
 } // anonymous namespace
@@ -486,7 +639,7 @@ bool projectSceneFigureToRenderState(const GraphicsScene &scene, NodeId figId,
         const NodeId cid = figKids[i];
         if (!scene.hasNode(cid)) continue;
         const ClassId childCls = scene.classOf(cid);
-        if (childCls == ClassId::Axes || childCls == ClassId::PolarAxes) {
+        if (childCls == ClassId::Axes || childCls == ClassId::PolarAxes || childCls == ClassId::HeatmapChart) {
             axList.push_back(cid);
         } else if (childCls == ClassId::TiledChartLayout) {
             const NodeId tlTitleId = scene.decorationId(cid, DecorationSlot::Title);
@@ -510,7 +663,7 @@ bool projectSceneFigureToRenderState(const GraphicsScene &scene, NodeId figId,
             for (keel::usize j = 0; j < tlKids.size(); ++j) {
                 const NodeId tcid = tlKids[j];
                 const ClassId tcCls = scene.classOf(tcid);
-                if (tcCls == ClassId::Axes || tcCls == ClassId::PolarAxes) {
+                if (tcCls == ClassId::Axes || tcCls == ClassId::PolarAxes || tcCls == ClassId::HeatmapChart) {
                     axList.push_back(tcid);
                 }
             }
@@ -526,7 +679,11 @@ bool projectSceneFigureToRenderState(const GraphicsScene &scene, NodeId figId,
 
     for (keel::usize k = 0; k < axList.size(); ++k) {
         RenderAxes st;
-        projectOneAxes(scene, axList[k], out.figHeight, st, res);
+        if (scene.classOf(axList[k]) == ClassId::HeatmapChart) {
+            projectHeatmapChart(scene, axList[k], figId, out.figHeight, st, res);
+        } else {
+            projectOneAxes(scene, axList[k], out.figHeight, st, res);
+        }
         if (st.customColormap.empty())
             projectColormap(scene, figId, st, res);
         out.axes.push_back(keel::move(st));

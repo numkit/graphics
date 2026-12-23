@@ -97,12 +97,14 @@ struct RenderDataset {
     // Optional chart-specific auxiliary numeric vectors
     keel::Array<keel::f64> u;       // Quiver UData
     keel::Array<keel::f64> v;       // Quiver VData
+    keel::Array<keel::f64> w;       // Quiver3 WData
     keel::Array<keel::f64> eNeg;    // ErrorBar YNegativeDelta
     keel::Array<keel::f64> ePos;    // ErrorBar YPositiveDelta
     keel::Array<keel::f64> sizes;   // Scatter SizeData
     keel::Array<keel::f64> cdata;   // Scatter per-point scalar or N*3 RGB CData
     keel::usize cdataCols = 1;      // 1 = scalar colormap values, 3 = direct RGB [0..1]
     keel::Array<keel::f64> levels;  // Contour LevelList
+    bool contourAtZMin = false;     // surfc/meshc floor contour projection
 
     // Typed line & marker style
     RenderRgb color{0x00, 0x72, 0xbd};

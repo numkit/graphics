@@ -35,9 +35,9 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
     keel::Array<SurfGrid> grids;
 
     for (const auto &ds : ax.datasets) {
-        if (!ds.visible || !is3dDataset(ds))
+        if (!ds.visible || !is3dDataset(ax, ds))
             continue;
-        if (ds.kind == RenderChartKind::Surface || ds.kind == RenderChartKind::Waterfall) {
+        if (ds.kind == RenderChartKind::Surface || ds.kind == RenderChartKind::Contour) {
             if (ds.zRows == 0 || ds.zCols == 0 || ds.z.size() < ds.zRows * ds.zCols)
                 continue;
             SurfGrid g;
@@ -48,17 +48,19 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
             g.gy.reserve(g.r);
             for (keel::usize cc = 0; cc < g.c; ++cc)
                 g.gx.push_back(ds.x.empty() ? keel::as<keel::f64>(cc + 1)
-                                            : ds.x[keel::min(cc, ds.x.size() - 1)]);
+                    : ((ds.xRows > 1 && ds.xCols == g.c) ? ds.x[cc] : ds.x[keel::min(cc, ds.x.size() - 1)]));
             for (keel::usize rr = 0; rr < g.r; ++rr)
                 g.gy.push_back(ds.y.empty() ? keel::as<keel::f64>(rr + 1)
-                                            : ds.y[keel::min(rr, ds.y.size() - 1)]);
+                    : ((ds.yRows == g.r && ds.yCols > 1) ? ds.y[rr * ds.yCols] : ds.y[keel::min(rr, ds.y.size() - 1)]));
             for (keel::usize rr = 0; rr < g.r; ++rr)
                 for (keel::usize cc = 0; cc < g.c; ++cc) {
                     acc(xlo3, xhi3, g.gx[cc]);
                     acc(ylo3, yhi3, g.gy[rr]);
                     acc(zlo3, zhi3, ds.z[rr * g.c + cc]);
                 }
-            grids.push_back(keel::move(g));
+            if (ds.kind == RenderChartKind::Surface) {
+                grids.push_back(keel::move(g));
+            }
         } else {
             const keel::usize n = keel::min(keel::min(ds.x.size(), ds.y.size()), ds.z.size());
             for (keel::usize k = 0; k < n; ++k) {
@@ -319,17 +321,158 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
         }
     }
 
-    // 3. 3D Line / Plot3 curves.
+    // 2.5. 3D Floor / Volume Contours (`contour3`, `surfc`), Waterfall curtains, 3D Polygons
+    for (const auto &ds : ax.datasets) {
+        if (!ds.visible || !is3dDataset(ax, ds)) continue;
+        if (ds.kind == RenderChartKind::Contour) {
+            if (ds.zRows < 2 || ds.zCols < 2 || ds.z.size() < ds.zRows * ds.zCols) continue;
+            keel::Array<keel::f64> levels = !ds.levels.empty() ? ds.levels.clone() : niceTicks(zlo3, zhi3, 10);
+            const keel::f64 lw = keel::max(0.85, (ds.lineWidth > 0.0 ? ds.lineWidth : 0.9) * ptToPx);
+            auto cxAt = [&](keel::usize c) { return ds.x.empty() ? keel::as<keel::f64>(c + 1) : ds.x[keel::min(c, ds.x.size() - 1)]; };
+            auto cyAt = [&](keel::usize r) { return ds.y.empty() ? keel::as<keel::f64>(r + 1) : ds.y[keel::min(r, ds.y.size() - 1)]; };
+            for (keel::f64 lv : levels) {
+                if (!keel::is_finite(lv)) continue;
+                const keel::f64 zPlane = ds.contourAtZMin ? zlo3 : lv;
+                const RenderRgb lc = zColor(lv);
+                for (keel::usize r = 0; r + 1 < ds.zRows; ++r) {
+                    const keel::f64 y0 = cyAt(r), y1 = cyAt(r + 1);
+                    for (keel::usize c = 0; c + 1 < ds.zCols; ++c) {
+                        const keel::f64 z0 = ds.z[r * ds.zCols + c];
+                        const keel::f64 z1 = ds.z[r * ds.zCols + c + 1];
+                        const keel::f64 z2 = ds.z[(r + 1) * ds.zCols + c + 1];
+                        const keel::f64 z3 = ds.z[(r + 1) * ds.zCols + c];
+                        if (!keel::is_finite(z0) || !keel::is_finite(z1) || !keel::is_finite(z2) || !keel::is_finite(z3)) continue;
+                        const keel::f64 x0 = cxAt(c), x1 = cxAt(c + 1);
+                        keel::f64 px[4], py[4];
+                        keel::i32 cnt = 0;
+                        auto edgePt = [&](keel::f64 ax0, keel::f64 ay0, keel::f64 az0, keel::f64 ax1, keel::f64 ay1, keel::f64 az1) {
+                            const keel::f64 dz = az1 - az0;
+                            const keel::f64 t = keel::abs(dz) > 1e-15 ? keel::clamp((lv - az0) / dz, 0.0, 1.0) : 0.5;
+                            projPx(ax0 + t * (ax1 - ax0), ay0 + t * (ay1 - ay0), zPlane, px[cnt], py[cnt]);
+                            ++cnt;
+                        };
+                        if ((z0 < lv) != (z1 < lv)) edgePt(x0, y0, z0, x1, y0, z1);
+                        if ((z1 < lv) != (z2 < lv)) edgePt(x1, y0, z1, x1, y1, z2);
+                        if ((z2 < lv) != (z3 < lv)) edgePt(x1, y1, z2, x0, y1, z3);
+                        if ((z3 < lv) != (z0 < lv)) edgePt(x0, y1, z3, x0, y0, z0);
+                        if (cnt >= 2) addSeg(out, px[0], py[0], px[1], py[1], lc, lw, ds.lineStyle);
+                        if (cnt == 4) addSeg(out, px[2], py[2], px[3], py[3], lc, lw, ds.lineStyle);
+                    }
+                }
+            }
+        } else if ((ds.kind == RenderChartKind::Waterfall || ds.kind == RenderChartKind::Polygon) && !ds.z.empty()) {
+            const keel::usize nf = ds.xRows > 0 ? ds.xRows : 1;
+            const keel::usize vpf = ds.xCols > 0 ? ds.xCols : ds.x.size();
+            if (vpf < 3) continue;
+            struct Face3 { keel::Array<keel::f64> px, py; keel::f64 depth, zAvg; };
+            keel::Array<Face3> faces;
+            faces.reserve(nf);
+            for (keel::usize f = 0; f < nf; ++f) {
+                Face3 fc;
+                keel::f64 dsum = 0.0, zsum = 0.0;
+                keel::usize valid = 0;
+                const keel::usize base = f * vpf;
+                for (keel::usize k = 0; k < vpf && (base + k) < ds.x.size() && (base + k) < ds.y.size() && (base + k) < ds.z.size(); ++k) {
+                    const keel::f64 xv = ds.x[base + k], yv = ds.y[base + k], zv = ds.z[base + k];
+                    if (!keel::is_finite(xv) || !keel::is_finite(yv) || !keel::is_finite(zv)) continue;
+                    keel::f64 sx = 0.0, sy = 0.0, d = 0.0;
+                    proj(xv, yv, zv, sx, sy, d);
+                    fc.px.push_back(PX(sx)); fc.py.push_back(PY(sy));
+                    dsum += d; zsum += zv; ++valid;
+                }
+                if (valid >= 3) {
+                    fc.depth = dsum / keel::as<keel::f64>(valid);
+                    fc.zAvg = zsum / keel::as<keel::f64>(valid);
+                    faces.push_back(keel::move(fc));
+                }
+            }
+            keel::sort(faces.begin(), faces.end(), [](const Face3 &a, const Face3 &b) { return a.depth < b.depth; });
+            const keel::f64 ew = keel::max(0.85, (ds.lineWidth > 0.0 ? ds.lineWidth : 0.8) * ptToPx);
+            const RenderRgb fixedFill = ds.hasFaceColor ? ds.faceColor : plotBoxBgFor(darkSurface);
+            for (const auto &fc : faces) {
+                if (!ds.faceNone) addPoly(out, fc.px.as_ref(), fc.py.as_ref(), (ds.kind == RenderChartKind::Waterfall) ? blendRgb(zColor(fc.zAvg), plotBoxBgFor(darkSurface), 0.72) : fixedFill, true);
+                if (!ds.edgeNone) {
+                    keel::Array<keel::f64> edgeX = fc.px.clone(), edgeY = fc.py.clone();
+                    edgeX.push_back(fc.px[0]); edgeY.push_back(fc.py[0]);
+                    addLine(out, edgeX.as_ref(), edgeY.as_ref(), ds.hasEdgeColor ? ds.edgeColor : zColor(fc.zAvg), ew);
+                }
+            }
+        }
+    }
+
+    // 3. 3D Line / Plot3, Scatter3, Stem3, Quiver3 curves.
     keel::usize p3Idx = 0;
     for (const auto &ds : ax.datasets) {
-        if (!ds.visible || (ds.kind != RenderChartKind::Mesh && ds.kind != RenderChartKind::Plot3))
+        if (!ds.visible || !is3dDataset(ax, ds)) continue;
+        if (ds.kind != RenderChartKind::Mesh && ds.kind != RenderChartKind::Plot3 &&
+            ds.kind != RenderChartKind::Scatter && ds.kind != RenderChartKind::Stem &&
+            ds.kind != RenderChartKind::Quiver)
             continue;
         const keel::usize n = keel::min(keel::min(ds.x.size(), ds.y.size()), ds.z.size());
         const RenderRgb baseCol = ds.hasColor ? ds.color : seriesPalette()[p3Idx % seriesPalette().size()];
         ++p3Idx;
-        const keel::f64 lwPts = ds.lineWidth > 0.0 ? ds.lineWidth : 0.5;
+        const keel::f64 lwPts = ds.lineWidth > 0.0 ? ds.lineWidth : 0.8;
         const keel::f64 lw = keel::max(0.75, lwPts * ptToPx);
-        if (ds.kind == RenderChartKind::Plot3) {
+        const keel::f64 ms = (ds.markerSize > 0.0 ? ds.markerSize : 6.0) * ptToPx;
+
+        if (ds.kind == RenderChartKind::Scatter) {
+            const keel::StringRef mk = ds.marker.empty() ? keel::StringRef("o") : ds.marker.as_ref();
+            keel::f64 scLo = clo3, scHi = chi3;
+            if (!ax.hasCLim && ds.cdataCols == 1 && !ds.cdata.empty()) {
+                scLo = +keel::kInf; scHi = -keel::kInf;
+                for (keel::f64 cv : ds.cdata) {
+                    if (keel::is_finite(cv)) { scLo = keel::min(scLo, cv); scHi = keel::max(scHi, cv); }
+                }
+                if (!(scHi > scLo)) { scLo = clo3; scHi = chi3; }
+            }
+            const keel::f64 scSpan = (scHi > scLo) ? (scHi - scLo) : 1.0;
+            for (keel::usize k = 0; k < n; ++k) {
+                if (!keel::is_finite(ds.x[k]) || !keel::is_finite(ds.y[k]) || !keel::is_finite(ds.z[k])) continue;
+                keel::f64 px = 0.0, py = 0.0;
+                projPx(ds.x[k], ds.y[k], ds.z[k], px, py);
+                const keel::f64 sz = (k < ds.sizes.size() && ds.sizes[k] > 0.0) ? keel::max(2.5, keel::sqrt(ds.sizes[k]) * ptToPx) : ms;
+                RenderRgb ptCol = baseCol;
+                if (ds.cdataCols == 1 && k < ds.cdata.size() && keel::is_finite(ds.cdata[k])) {
+                    ptCol = sampleColormap((ds.cdata[k] - scLo) / scSpan, ax.colormapName.as_ref(), ax.customColormap.as_ref());
+                }
+                const bool filled = ds.hasMarkerFaceColor || ds.markerFaceAuto || ds.markerFaceFlat;
+                addMarker(out, px, py, sz, ds.hasMarkerEdgeColor ? ds.markerEdgeColor : ptCol, mk,
+                          filled, ds.hasMarkerFaceColor ? ds.markerFaceColor : ptCol,
+                          ds.markerEdgeNone, lw);
+            }
+        } else if (ds.kind == RenderChartKind::Stem) {
+            const keel::StringRef mk = ds.marker.empty() ? keel::StringRef("o") : ds.marker.as_ref();
+            const bool filled = ds.hasMarkerFaceColor || ds.markerFaceAuto || ds.markerFaceFlat;
+            for (keel::usize k = 0; k < n; ++k) {
+                if (!keel::is_finite(ds.x[k]) || !keel::is_finite(ds.y[k]) || !keel::is_finite(ds.z[k])) continue;
+                add3dSeg(ds.x[k], ds.y[k], ds.baseValue, ds.x[k], ds.y[k], ds.z[k], baseCol, lw, ds.lineStyle);
+                keel::f64 px = 0.0, py = 0.0;
+                projPx(ds.x[k], ds.y[k], ds.z[k], px, py);
+                addMarker(out, px, py, ms, baseCol, mk, filled, baseCol, false, lw);
+            }
+        } else if (ds.kind == RenderChartKind::Quiver) {
+            const keel::f64 qScale = computeQuiverScale(ds);
+            for (keel::usize k = 0; k < n; ++k) {
+                const keel::f64 u = (k < ds.u.size() ? ds.u[k] : 0.0) * qScale;
+                const keel::f64 v = (k < ds.v.size() ? ds.v[k] : 0.0) * qScale;
+                const keel::f64 w = (k < ds.w.size() ? ds.w[k] : 0.0) * qScale;
+                if (!keel::is_finite(ds.x[k]) || !keel::is_finite(ds.y[k]) || !keel::is_finite(ds.z[k]) ||
+                    !keel::is_finite(u) || !keel::is_finite(v) || !keel::is_finite(w)) continue;
+                keel::f64 p0x = 0.0, p0y = 0.0, p1x = 0.0, p1y = 0.0;
+                projPx(ds.x[k], ds.y[k], ds.z[k], p0x, p0y);
+                projPx(ds.x[k] + u, ds.y[k] + v, ds.z[k] + w, p1x, p1y);
+                addSeg(out, p0x, p0y, p1x, p1y, baseCol, lw);
+                const keel::f64 dx = p1x - p0x, dy = p1y - p0y;
+                const keel::f64 len = keel::hypot(dx, dy);
+                if (len > 1.0) {
+                    const keel::f64 hl = keel::min(len * 0.40, keel::max(3.5 * uiScale, len * 0.28));
+                    const keel::f64 ux = dx / len, uy = dy / len;
+                    const keel::f64 c1 = keel::cos(0.38), s1 = keel::sin(0.38);
+                    addSeg(out, p1x - hl * (ux * c1 - uy * s1), p1y - hl * (uy * c1 + ux * s1), p1x, p1y, baseCol, lw);
+                    addSeg(out, p1x - hl * (ux * c1 + uy * s1), p1y - hl * (uy * c1 - ux * s1), p1x, p1y, baseCol, lw);
+                }
+            }
+        } else if (ds.kind == RenderChartKind::Plot3) {
             keel::Array<keel::f64> lx, ly;
             lx.reserve(n);
             ly.reserve(n);

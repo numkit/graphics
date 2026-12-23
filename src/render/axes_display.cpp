@@ -126,7 +126,7 @@ void computeAxesBounds(const RenderAxes &ax, PlotTransform &tf, bool &has3dOut)
                 curYhi = keel::max(curYhi, ds.y[k] + ds.ePos[k]);
         }
         if (ds.kind == RenderChartKind::Stem) {
-            curYlo = keel::min(curYlo, 0.0); curYhi = keel::max(curYhi, 0.0);
+            curYlo = keel::min(curYlo, ds.baseValue); curYhi = keel::max(curYhi, ds.baseValue);
         }
     }
 
@@ -412,14 +412,15 @@ keel::Array<Cmd> buildFigureDisplayList(const FigureState &fig, keel::i32 W, kee
                        fig.superTitleBold, fig.superTitleFontName, fig.superTitleItalic);
         if (!fig.superTitleFromTiled) {
             bool anyNearTop = false;
+            bool anyPolar = false;
             for (const auto &ax : fig.axes) {
+                if (ax.polar) anyPolar = true;
                 if (!ax.hasPosition || (ax.posBottom + ax.posHeight > 0.88)) {
                     anyNearTop = true;
-                    break;
                 }
             }
-            if (anyNearTop)
-                topShift = 21.0 * uiScale;
+            if (anyNearTop || anyPolar)
+                topShift = (anyPolar ? 28.0 : 21.0) * uiScale;
         }
     }
 

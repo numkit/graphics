@@ -372,42 +372,168 @@ void scene_polarhistogram(keel::ArrayRef<Value> args, keel::usize nargout,
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
-    if (args.empty() || !args[0].isNumeric()) { outs[0] = Value(); return; }
-    keel::usize nbins = 20;
-    if (args.size() >= 2 && args[1].isNumeric() && args[1].numel() == 1)
-        nbins = keel::max<keel::usize>(1, keel::as<keel::usize>(args[1].toScalar()));
-    const keel::f64 twoPi = 2.0 * keel::kPi;
-    keel::Array<keel::f64> counts(nbins, 0.0, mr);
+    if (args.empty()) { outs[0] = Value(); return; }
+
+    keel::usize idx = 0;
+    NodeId paxId = kInvalidNodeId;
     {
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> thv = numkit::coerce::viewDouble(args[0], scratch);
-        for (keel::usize i = 0; i < thv.size(); ++i) {
-            keel::f64 th = keel::fmod(thv[i], twoPi);
-            if (th < 0.0) th += twoPi;
-            keel::usize b = keel::as<keel::usize>(keel::floor(th / twoPi * keel::as<keel::f64>(nbins)));
-            if (b >= nbins) b = nbins - 1;
-            counts[b] += 1.0;
+        NodeId h = kInvalidNodeId;
+        if (extractSceneHandle(args[0], h) && scene.classOf(h) == ClassId::PolarAxes) {
+            paxId = h;
+            idx = 1;
         }
     }
-    const NodeId curAx = scene.currentAxesId();
-    NodeId paxId = kInvalidNodeId;
-    if (scene.classOf(curAx) == ClassId::PolarAxes)
-        paxId = curAx;
-    else
-        paxId = scene.createPolarAxes();
-    const NodeId lid = scene.createChartNode(ClassId::Line, paxId, true);
-    Value tv = Value::matrix(1, nbins, ValueType::DOUBLE, mr);
-    Value rv = Value::matrix(1, nbins, ValueType::DOUBLE, mr);
-    for (keel::usize b = 0; b < nbins; ++b) {
-        tv.dataMut<keel::f64>()[b] = (keel::as<keel::f64>(b) + 0.5) * twoPi / keel::as<keel::f64>(nbins);
-        rv.dataMut<keel::f64>()[b] = counts[b];
+    if (idx >= args.size() || !args[idx].isNumeric()) { outs[0] = Value(); return; }
+    const Value &thArg = args[idx++];
+
+    const keel::f64 twoPi = 2.0 * keel::kPi;
+    bool explicitEdges = false;
+    keel::usize nbins = 0;
+    keel::Array<keel::f64> edges(mr);
+    if (idx < args.size() && args[idx].isNumeric()) {
+        if (args[idx].numel() == 1) {
+            nbins = keel::max<keel::usize>(1, keel::as<keel::usize>(keel::max(1.0, args[idx].toScalar())));
+        } else if (args[idx].numel() >= 2) {
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const auto ev = numkit::coerce::viewDouble(args[idx], scratch);
+            edges.reserve(ev.size());
+            for (keel::usize i = 0; i < ev.size(); ++i) edges.push_back(ev[i]);
+            explicitEdges = (edges.size() >= 2);
+            if (explicitEdges) nbins = edges.size() - 1;
+        }
+        ++idx;
     }
-    if (scene.hasNode(lid)) {
-        scene.seedProperty(lid, "XData", keel::move(tv), mr);
-        scene.seedProperty(lid, "YData", keel::move(rv), mr);
+
+    // Peek Name-Value pairs for NumBins / BinEdges / Normalization
+    keel::String normMode = keel::String::from("count", mr);
+    for (keel::usize k = idx; k + 1 < args.size(); k += 2) {
+        if (!args[k].isText()) continue;
+        const keel::String key = args[k].toString();
+        if (asciiEqualNoCase(key, "NumBins") && args[k + 1].isNumeric()) {
+            nbins = keel::max<keel::usize>(1, keel::as<keel::usize>(keel::max(1.0, args[k + 1].toScalar())));
+            explicitEdges = false;
+        } else if (asciiEqualNoCase(key, "BinEdges") && args[k + 1].isNumeric() && args[k + 1].numel() >= 2) {
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const auto ev = numkit::coerce::viewDouble(args[k + 1], scratch);
+            edges.clear();
+            edges.reserve(ev.size());
+            for (keel::usize i = 0; i < ev.size(); ++i) edges.push_back(ev[i]);
+            explicitEdges = (edges.size() >= 2);
+            if (explicitEdges) nbins = edges.size() - 1;
+        } else if (asciiEqualNoCase(key, "Normalization") && args[k + 1].isText()) {
+            normMode = args[k + 1].toString();
+            normMode.to_ascii_lower_in_place();
+        }
+    }
+
+    if (!explicitEdges) {
+        if (nbins == 0) nbins = 20;
+        edges.clear();
+        edges.reserve(nbins + 1);
+        for (keel::usize b = 0; b <= nbins; ++b)
+            edges.push_back(twoPi * keel::as<keel::f64>(b) / keel::as<keel::f64>(nbins));
+    }
+
+    keel::Array<keel::f64> counts(nbins, 0.0, mr);
+    keel::f64 totalValid = 0.0;
+    {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> thv = numkit::coerce::viewDouble(thArg, scratch);
+        for (keel::usize i = 0; i < thv.size(); ++i) {
+            keel::f64 th = thv[i];
+            if (!keel::is_finite(th)) continue;
+            if (!explicitEdges) {
+                th = keel::fmod(th, twoPi);
+                if (th < 0.0) th += twoPi;
+                keel::usize b = keel::as<keel::usize>(keel::floor(th / twoPi * keel::as<keel::f64>(nbins)));
+                if (b >= nbins) b = nbins - 1;
+                counts[b] += 1.0;
+                totalValid += 1.0;
+            } else {
+                for (keel::usize b = 0; b < nbins; ++b) {
+                    const bool inBin = (b + 1 == nbins)
+                        ? (th >= edges[b] && th <= edges[b + 1])
+                        : (th >= edges[b] && th < edges[b + 1]);
+                    if (inBin) {
+                        counts[b] += 1.0;
+                        totalValid += 1.0;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // Apply normalization
+    if (totalValid > 0.0) {
+        if (normMode == "probability") {
+            for (keel::usize b = 0; b < nbins; ++b) counts[b] /= totalValid;
+        } else if (normMode == "pdf") {
+            for (keel::usize b = 0; b < nbins; ++b) {
+                const keel::f64 w = keel::max(1e-12, edges[b + 1] - edges[b]);
+                counts[b] /= (totalValid * w);
+            }
+        } else if (normMode == "countdensity") {
+            for (keel::usize b = 0; b < nbins; ++b) {
+                const keel::f64 w = keel::max(1e-12, edges[b + 1] - edges[b]);
+                counts[b] /= w;
+            }
+        } else if (normMode == "cumcount") {
+            keel::f64 acc = 0.0;
+            for (keel::usize b = 0; b < nbins; ++b) { acc += counts[b]; counts[b] = acc; }
+        } else if (normMode == "cdf") {
+            keel::f64 acc = 0.0;
+            for (keel::usize b = 0; b < nbins; ++b) { acc += counts[b]; counts[b] = acc / totalValid; }
+        }
+    }
+
+    if (paxId == kInvalidNodeId) {
+        const NodeId cur = scene.currentAxesId();
+        if (scene.classOf(cur) == ClassId::PolarAxes) {
+            paxId = cur;
+        } else if (scene.classOf(cur) == ClassId::Axes && scene.childIds(cur).empty()) {
+            const NodeId parId = scene.parentOf(cur);
+            const Value savedPos = scene.getProperty(cur, "Position", mr);
+            const SubplotSlot spSlot = scene.subplotSlotOf(cur);
+            scene.deleteNode(cur);
+            paxId = scene.createPolarAxes(parId);
+            if (scene.hasNode(paxId)) {
+                scene.setSubplotSlot(paxId, spSlot);
+                if (savedPos.numel() == 4)
+                    scene.seedProperty(paxId, "Position", savedPos, mr);
+            }
+        } else {
+            paxId = scene.createPolarAxes();
+        }
+    }
+    scene.prepareAxesForPlot(paxId, true);
+
+    const NodeId hid = scene.createChartNode(ClassId::Histogram, paxId, true);
+    if (scene.hasNode(hid)) {
+        Value edgesVal = Value::matrix(1, nbins + 1, ValueType::DOUBLE, mr);
+        Value valsVal = Value::matrix(1, nbins, ValueType::DOUBLE, mr);
+        for (keel::usize b = 0; b <= nbins; ++b) edgesVal.dataMut<keel::f64>()[b] = edges[b];
+        keel::f64 maxVal = 0.0;
+        for (keel::usize b = 0; b < nbins; ++b) {
+            valsVal.dataMut<keel::f64>()[b] = counts[b];
+            if (counts[b] > maxVal) maxVal = counts[b];
+        }
+        scene.seedProperty(hid, "Data", thArg, mr);
+        scene.seedProperty(hid, "BinEdges", keel::move(edgesVal), mr);
+        scene.seedProperty(hid, "Values", keel::move(valsVal), mr);
+        scene.seedProperty(hid, "NumBins", Value::scalar(keel::as<keel::f64>(nbins), mr), mr);
+        scene.seedProperty(hid, "FaceAlpha", Value::scalar(0.6, mr), mr);
+        if (idx < args.size())
+            applyNameValuePairs(scene, hid, args, idx, mr);
+        if (maxVal > 0.0) {
+            Value rlim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
+            rlim.dataMut<keel::f64>()[0] = 0.0;
+            rlim.dataMut<keel::f64>()[1] = maxVal * 1.1;
+            scene.setProperty(paxId, "RLim", rlim, mr);
+        }
     }
     scene.recomputeAxesAutoLimits(paxId, mr);
-    outs[0] = (nargout >= 1) ? scene.makeHandleValue(lid, mr) : Value();
+    outs[0] = (nargout >= 1) ? scene.makeHandleValue(hid, mr) : Value();
 }
 
 void polarPropCore(keel::StringRef prop, keel::ArrayRef<Value> args, keel::usize nargout,

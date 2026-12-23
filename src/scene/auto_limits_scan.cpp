@@ -291,7 +291,10 @@ bool GraphicsScene::Impl::scanAxesDataBounds(NodeId axId, GraphicsNode &ax,
             continue;
         }
         if (ch->classId == ClassId::Histogram2) {
-            hasNonImage = true;
+            if (isView3D)
+                hasNonImage = true;
+            else
+                hasImage = true;
             if (const Value *xbe = ch->props.get("XBinEdges"))
                 scanNumericBounds(*xbe, xmin, xmax, anyX);
             if (const Value *ybe = ch->props.get("YBinEdges"))
@@ -405,7 +408,18 @@ bool GraphicsScene::Impl::scanAxesDataBounds(NodeId axId, GraphicsNode &ax,
                 }
             }
         } else {
-            if (xd) scanNumericBounds(*xd, xmin, xmax, anyX);
+            if (ch->classId == ClassId::BoxChart) {
+                keel::f64 bxmin = 0.0, bxmax = 0.0;
+                bool anyBX = false;
+                if (xd) scanNumericBounds(*xd, bxmin, bxmax, anyBX);
+                if (anyBX) {
+                    const keel::f64 px0 = bxmin - 0.5, px1 = bxmax + 0.5;
+                    if (!anyX) { xmin = px0; xmax = px1; anyX = true; }
+                    else { xmin = keel::min(xmin, px0); xmax = keel::max(xmax, px1); }
+                }
+            } else if (xd) {
+                scanNumericBounds(*xd, xmin, xmax, anyX);
+            }
             if (yd && countYForThisChild) scanNumericBounds(*yd, ymin, ymax, anyY);
         }
         if (const Value *zd = ch->props.get("ZData")) {

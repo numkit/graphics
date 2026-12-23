@@ -106,7 +106,15 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
         keel::String lbl = (labelIdx < customLabels.size())
             ? customLabels[labelIdx].clone(mr)
             : keel::format("{}%", keel::as<keel::i32>(keel::round(100.0 * vals[i] / (total > 0.0 ? total : 1.0))));
-        const NodeId tid = scene.createText(axId, offX + 1.2 * keel::cos(mid), offY + 1.2 * keel::sin(mid), 0.0, lbl);
+        const keel::f64 cm = keel::cos(mid);
+        const keel::f64 sm = keel::sin(mid);
+        const NodeId tid = scene.createText(axId, offX + 1.08 * cm, offY + 1.08 * sm, 0.0, lbl);
+        if (scene.hasNode(tid)) {
+            const char *ha = (cm > 0.18) ? "left" : ((cm < -0.18) ? "right" : "center");
+            const char *va = (sm > 0.65) ? "bottom" : ((sm < -0.65) ? "top" : "middle");
+            scene.setProperty(tid, "HorizontalAlignment", Value::fromString(ha, mr), mr);
+            scene.setProperty(tid, "VerticalAlignment", Value::fromString(va, mr), mr);
+        }
         created.push_back(tid);
 
         theta0 = theta1;
@@ -114,9 +122,15 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
     }
 
     Value lim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    lim.dataMut<keel::f64>()[0] = -1.2; lim.dataMut<keel::f64>()[1] = 1.2;
+    lim.dataMut<keel::f64>()[0] = -1.35; lim.dataMut<keel::f64>()[1] = 1.35;
     scene.setProperty(axId, "XLim", lim, mr);
     scene.setProperty(axId, "YLim", lim, mr);
+    Value dar = Value::matrix(1, 3, ValueType::DOUBLE, mr);
+    dar.dataMut<keel::f64>()[0] = 1.0; dar.dataMut<keel::f64>()[1] = 1.0; dar.dataMut<keel::f64>()[2] = 1.0;
+    scene.setProperty(axId, "DataAspectRatio", dar, mr);
+    Value clim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
+    clim.dataMut<keel::f64>()[0] = 1.0; clim.dataMut<keel::f64>()[1] = keel::max(2.0, keel::as<keel::f64>(n));
+    scene.setProperty(axId, "CLim", clim, mr);
     Value zlim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
     zlim.dataMut<keel::f64>()[0] = -1.0; zlim.dataMut<keel::f64>()[1] = 1.0;
     scene.setProperty(axId, "ZLim", zlim, mr);

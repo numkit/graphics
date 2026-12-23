@@ -149,6 +149,9 @@ struct RenderAnnotation {
     RenderRgb color{33, 33, 33};
     RenderRgb faceColor{255, 255, 255};
     bool hasFaceColor = false;
+    bool hasEdge = true;
+    RenderHAlign halign = RenderHAlign::Left;
+    RenderVAlign valign = RenderVAlign::Middle;
     keel::f64 fontSize = 10.0;
     keel::String fontName;
     bool fontBold = false;

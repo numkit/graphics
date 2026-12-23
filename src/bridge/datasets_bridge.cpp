@@ -214,6 +214,10 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
             ds.kind = RenderChartKind::Scatter;
             ds.x = extractVec1D(scene.getProperty(cid, "XData", mr));
             ds.y = extractVec1D(scene.getProperty(cid, "YData", mr));
+            if (scene.hasProperty(cid, "ZData")) {
+                const Value zv = scene.getProperty(cid, "ZData", mr);
+                if (zv.isNumeric() && !zv.isEmpty()) ds.z = extractVec1D(zv);
+            }
             if (scene.hasProperty(cid, "SizeData"))
                 ds.sizes = extractVec1D(scene.getProperty(cid, "SizeData", mr));
             if (scene.hasProperty(cid, "CData")) {
@@ -295,9 +299,62 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
             break;
         }
         case ClassId::Patch: {
-            ds.kind = RenderChartKind::Polygon;
-            ds.x = extractVec1D(scene.getProperty(cid, "XData", mr));
-            ds.y = extractVec1D(scene.getProperty(cid, "YData", mr));
+            const Value faces = scene.hasProperty(cid, "Faces") ? scene.getProperty(cid, "Faces", mr) : Value();
+            const Value verts = scene.hasProperty(cid, "Vertices") ? scene.getProperty(cid, "Vertices", mr) : Value();
+            const Value fvcd = scene.hasProperty(cid, "FaceVertexCData") ? scene.getProperty(cid, "FaceVertexCData", mr) : Value();
+            const Value tagV = scene.hasProperty(cid, "Tag") ? scene.getProperty(cid, "Tag", mr) : Value();
+            const bool isWaterfall = tagV.isText() && asciiEqualNoCase(tagV.toString(), "waterfall");
+
+            if (faces.isNumeric() && !faces.isEmpty() && verts.isNumeric() && verts.dims().rows() > 0 && verts.dims().cols() >= 2) {
+                const keel::usize nf = faces.dims().rows();
+                const keel::usize vpf = faces.dims().cols();
+                const keel::usize nv = verts.dims().rows();
+                const bool hasZ = verts.dims().cols() >= 3;
+                const bool hasFvcd = fvcd.isNumeric() && fvcd.dims().rows() == nv && fvcd.dims().cols() == 1;
+                ds.kind = isWaterfall ? RenderChartKind::Waterfall : RenderChartKind::Polygon;
+                ds.xRows = nf;
+                ds.xCols = vpf;
+                ds.x.reserve(nf * vpf);
+                ds.y.reserve(nf * vpf);
+                if (hasZ) ds.z.reserve(nf * vpf);
+                if (hasFvcd) { ds.cdataCols = 1; ds.cdata.reserve(nf * vpf); }
+                keel::ArenaTemp scratch = keel::get_scratch(mr);
+                const auto fv = coerce::viewDouble(faces, scratch);
+                const auto vtv = coerce::viewDouble(verts, scratch);
+                const auto fvv = hasFvcd ? coerce::viewDouble(fvcd, scratch) : keel::ArrayRef<keel::f64>{};
+                for (keel::usize f = 0; f < nf; ++f) {
+                    for (keel::usize k = 0; k < vpf; ++k) {
+                        const keel::f64 rawIdx = fv[f + k * nf];
+                        if (!keel::is_finite(rawIdx) || rawIdx < 1.0) {
+                            ds.x.push_back(keel::Limits<keel::f64>::quiet_nan());
+                            ds.y.push_back(keel::Limits<keel::f64>::quiet_nan());
+                            if (hasZ) ds.z.push_back(keel::Limits<keel::f64>::quiet_nan());
+                            if (hasFvcd) ds.cdata.push_back(keel::Limits<keel::f64>::quiet_nan());
+                        } else {
+                            const keel::usize vi = keel::min(nv - 1, keel::as<keel::usize>(rawIdx - 1.0));
+                            ds.x.push_back(vtv[vi + 0 * nv]);
+                            ds.y.push_back(vtv[vi + 1 * nv]);
+                            if (hasZ) ds.z.push_back(vtv[vi + 2 * nv]);
+                            if (hasFvcd) ds.cdata.push_back(fvv[vi]);
+                        }
+                    }
+                }
+            } else {
+                ds.kind = RenderChartKind::Polygon;
+                ds.x = extractVec1D(scene.getProperty(cid, "XData", mr));
+                ds.y = extractVec1D(scene.getProperty(cid, "YData", mr));
+                if (scene.hasProperty(cid, "ZData")) {
+                    const Value zv = scene.getProperty(cid, "ZData", mr);
+                    if (zv.isNumeric() && !zv.isEmpty()) ds.z = extractVec1D(zv);
+                }
+                if (scene.hasProperty(cid, "CData")) {
+                    const Value cv = scene.getProperty(cid, "CData", mr);
+                    if (cv.isNumeric() && !cv.isEmpty()) {
+                        ds.cdataCols = 1;
+                        ds.cdata = extractVec1D(cv);
+                    }
+                }
+            }
             break;
         }
         case ClassId::Quiver: {
@@ -306,6 +363,14 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
             ds.y = extractVec1D(scene.getProperty(cid, "YData", mr));
             ds.u = extractVec1D(scene.getProperty(cid, "UData", mr));
             ds.v = extractVec1D(scene.getProperty(cid, "VData", mr));
+            if (scene.hasProperty(cid, "ZData") && scene.hasProperty(cid, "WData")) {
+                const Value zv = scene.getProperty(cid, "ZData", mr);
+                const Value wv = scene.getProperty(cid, "WData", mr);
+                if (zv.isNumeric() && !zv.isEmpty() && wv.isNumeric() && !wv.isEmpty()) {
+                    ds.z = extractVec1D(zv);
+                    ds.w = extractVec1D(wv);
+                }
+            }
             if (scene.hasProperty(cid, "AutoScale"))
                 ds.quiverAutoScale = !asciiEqualNoCase(scene.getProperty(cid, "AutoScale", mr).toString(), "off");
             if (scene.hasProperty(cid, "AutoScaleFactor")) {
@@ -317,15 +382,40 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
         }
         case ClassId::Contour: {
             ds.kind = RenderChartKind::Contour;
-            ds.x = extractVec1D(scene.getProperty(cid, "XData", mr));
-            ds.y = extractVec1D(scene.getProperty(cid, "YData", mr));
+            const Value xv = scene.getProperty(cid, "XData", mr);
+            const Value yv = scene.getProperty(cid, "YData", mr);
             extractMat2DRowMajor(scene.getProperty(cid, "ZData", mr), ds.z, ds.zRows, ds.zCols);
+            if (xv.isNumeric() && xv.dims().rows() > 1 && xv.dims().cols() > 1) {
+                keel::ArenaTemp scratch = keel::get_scratch(mr);
+                const auto xvv = coerce::viewDouble(xv, scratch);
+                const keel::usize xr = xv.dims().rows(), xc = xv.dims().cols();
+                ds.x.reserve(xc);
+                for (keel::usize c = 0; c < xc; ++c) ds.x.push_back(xvv[0 + c * xr]);
+            } else {
+                ds.x = extractVec1D(xv);
+            }
+            if (yv.isNumeric() && yv.dims().rows() > 1 && yv.dims().cols() > 1) {
+                keel::ArenaTemp scratch = keel::get_scratch(mr);
+                const auto yvv = coerce::viewDouble(yv, scratch);
+                const keel::usize yr = yv.dims().rows();
+                ds.y.reserve(yr);
+                for (keel::usize r = 0; r < yr; ++r) ds.y.push_back(yvv[r]);
+            } else {
+                ds.y = extractVec1D(yv);
+            }
             if (scene.hasProperty(cid, "LevelList"))
                 ds.levels = extractVec1D(scene.getProperty(cid, "LevelList", mr));
-            if (scene.hasProperty(cid, "FaceColor")) {
+            if (scene.hasProperty(cid, "Fill")) {
+                const Value fv = scene.getProperty(cid, "Fill", mr);
+                ds.contourFilled = fv.isText() && asciiEqualNoCase(fv.toString(), "on");
+            } else if (scene.hasProperty(cid, "FaceColor")) {
                 const Value fc = scene.getProperty(cid, "FaceColor", mr);
                 if (fc.isNumeric() || (fc.isText() && !asciiEqualNoCase(fc.toString(), "none")))
                     ds.contourFilled = true;
+            }
+            if (scene.hasProperty(cid, "ZLocation")) {
+                const Value zl = scene.getProperty(cid, "ZLocation", mr);
+                ds.contourAtZMin = zl.isText() && asciiEqualNoCase(zl.toString(), "zmin");
             }
             break;
         }
@@ -333,7 +423,233 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
             ds.kind = RenderChartKind::Stem;
             ds.x = extractVec1D(scene.getProperty(cid, "XData", mr));
             ds.y = extractVec1D(scene.getProperty(cid, "YData", mr));
+            if (scene.hasProperty(cid, "ZData")) {
+                const Value zv = scene.getProperty(cid, "ZData", mr);
+                if (zv.isNumeric() && !zv.isEmpty()) ds.z = extractVec1D(zv);
+            }
+            if (scene.hasProperty(cid, "BaseValue")) {
+                const keel::f64 bv = scene.getProperty(cid, "BaseValue", mr).toScalar();
+                if (keel::is_finite(bv))
+                    ds.baseValue = bv;
+            }
             break;
+        }
+        case ClassId::Rectangle: {
+            const Value pos = scene.hasProperty(cid, "Position") ? scene.getProperty(cid, "Position", mr) : Value();
+            if (!pos.isNumeric() || pos.numel() < 4) continue;
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const auto pv = coerce::viewDouble(pos, scratch);
+            const keel::f64 rx = pv[0], ry = pv[1], rw = pv[2], rh = pv[3];
+            keel::f64 cx = 0.0, cy = 0.0;
+            if (scene.hasProperty(cid, "Curvature")) {
+                const Value cv = scene.getProperty(cid, "Curvature", mr);
+                if (cv.isNumeric() && cv.numel() >= 1) {
+                    const auto cvv = coerce::viewDouble(cv, scratch);
+                    cx = keel::clamp(cvv[0], 0.0, 1.0);
+                    cy = keel::clamp(cvv.size() >= 2 ? cvv[1] : cvv[0], 0.0, 1.0);
+                }
+            }
+            const keel::f64 radX = 0.5 * rw * cx;
+            const keel::f64 radY = 0.5 * rh * cy;
+            ds.kind = RenderChartKind::Polygon;
+            if (radX <= 1e-6 || radY <= 1e-6) {
+                ds.x.push_back(rx); ds.y.push_back(ry);
+                ds.x.push_back(rx + rw); ds.y.push_back(ry);
+                ds.x.push_back(rx + rw); ds.y.push_back(ry + rh);
+                ds.x.push_back(rx); ds.y.push_back(ry + rh);
+            } else {
+                const keel::f64 ccx[4] = {rx + rw - radX, rx + radX, rx + radX, rx + rw - radX};
+                const keel::f64 ccy[4] = {ry + radY, ry + radY, ry + rh - radY, ry + rh - radY};
+                const keel::f64 a0[4] = {-0.5 * keel::kPi, keel::kPi, 0.5 * keel::kPi, 0.0};
+                const keel::f64 startA[4] = {1.5 * keel::kPi, keel::kPi, 0.5 * keel::kPi, 0.0};
+                keel::unused(a0);
+                // Corners: bottom-right, top-right, top-left, bottom-left (CCW)
+                const keel::f64 bx[4] = {rx + rw - radX, rx + rw - radX, rx + radX, rx + radX};
+                const keel::f64 by[4] = {ry + radY, ry + rh - radY, ry + rh - radY, ry + radY};
+                const keel::f64 sa[4] = {-0.5 * keel::kPi, 0.0, 0.5 * keel::kPi, keel::kPi};
+                keel::unused(ccx); keel::unused(ccy); keel::unused(startA);
+                constexpr keel::i32 kArc = 8;
+                ds.x.reserve(4 * (kArc + 1));
+                ds.y.reserve(4 * (kArc + 1));
+                for (keel::i32 corner = 0; corner < 4; ++corner) {
+                    for (keel::i32 s = 0; s <= kArc; ++s) {
+                        const keel::f64 ang = sa[corner] + (0.5 * keel::kPi * keel::as<keel::f64>(s)) / keel::as<keel::f64>(kArc);
+                        ds.x.push_back(bx[corner] + radX * keel::cos(ang));
+                        ds.y.push_back(by[corner] + radY * keel::sin(ang));
+                    }
+                }
+            }
+            if (ds.faceAlpha < 1.0 && ds.hasFaceColor) {
+                const keel::f64 a = keel::clamp(ds.faceAlpha, 0.0, 1.0);
+                ds.faceColor = RenderRgb(
+                    keel::as<keel::u8>(keel::round_i64(a * ds.faceColor.r + (1.0 - a) * 255.0)),
+                    keel::as<keel::u8>(keel::round_i64(a * ds.faceColor.g + (1.0 - a) * 255.0)),
+                    keel::as<keel::u8>(keel::round_i64(a * ds.faceColor.b + (1.0 - a) * 255.0))
+                );
+            }
+            break;
+        }
+        case ClassId::Histogram2: {
+            const Value xe = scene.getProperty(cid, "XBinEdges", mr);
+            const Value ye = scene.getProperty(cid, "YBinEdges", mr);
+            const Value vals = scene.getProperty(cid, "Values", mr);
+            const keel::usize nbx = vals.dims().rows();
+            const keel::usize nby = vals.dims().cols();
+            if (nbx == 0 || nby == 0) continue;
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const auto vv = coerce::viewDouble(vals, scratch);
+            keel::f64 vmax = 0.0;
+            for (keel::usize k = 0; k < nbx * nby; ++k) {
+                if (keel::is_finite(vv[k])) vmax = keel::max(vmax, vv[k]);
+            }
+            if (!(vmax > 0.0)) vmax = 1.0;
+            ds.kind = RenderChartKind::ImageIndexed;
+            ds.imageRows = nby;
+            ds.imageCols = nbx;
+            ds.cmin = 0.0;
+            ds.cmax = vmax;
+            ds.imagePixels.resize(nbx * nby, 0u);
+            for (keel::usize ix = 0; ix < nbx; ++ix) {
+                for (keel::usize iy = 0; iy < nby; ++iy) {
+                    const keel::f64 v = vv[ix + iy * nbx];
+                    const keel::u8 q = !keel::is_finite(v)
+                        ? 255u
+                        : keel::as<keel::u8>(keel::clamp(keel::round_i64((v / vmax) * 254.0), keel::i64(0), keel::i64(254)));
+                    ds.imagePixels[ix * nby + iy] = q;
+                }
+            }
+            const auto xev = coerce::viewDouble(xe, scratch);
+            const auto yev = coerce::viewDouble(ye, scratch);
+            if (xev.size() >= 2) {
+                ds.x.push_back(0.5 * (xev[0] + xev[1]));
+                ds.x.push_back(xev.size() > 2 ? 0.5 * (xev[xev.size() - 2] + xev[xev.size() - 1])
+                                              : 0.5 * (xev[0] + xev[1]));
+            }
+            if (yev.size() >= 2) {
+                ds.y.push_back(0.5 * (yev[0] + yev[1]));
+                ds.y.push_back(yev.size() > 2 ? 0.5 * (yev[yev.size() - 2] + yev[yev.size() - 1])
+                                              : 0.5 * (yev[0] + yev[1]));
+            }
+            break;
+        }
+        case ClassId::BoxChart: {
+            const Value xv = scene.hasProperty(cid, "XData") ? scene.getProperty(cid, "XData", mr) : Value();
+            const Value yv = scene.hasProperty(cid, "YData") ? scene.getProperty(cid, "YData", mr) : Value();
+            if (!yv.isNumeric() || yv.isEmpty()) continue;
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const auto yvv = coerce::viewDouble(yv, scratch);
+            const bool hasX = xv.isNumeric() && !xv.isEmpty() && xv.numel() == yv.numel();
+            const auto xvv = hasX ? coerce::viewDouble(xv, scratch) : keel::ArrayRef<keel::f64>{};
+
+            keel::Array<keel::f64> groups;
+            if (hasX) {
+                for (keel::usize k = 0; k < xvv.size(); ++k) {
+                    const keel::f64 g = xvv[k];
+                    if (!keel::is_finite(g)) continue;
+                    bool found = false;
+                    for (keel::f64 ex : groups) { if (ex == g) { found = true; break; } }
+                    if (!found) groups.push_back(g);
+                }
+                keel::sort(groups.begin(), groups.end());
+            } else {
+                const keel::usize nCols = (yv.dims().rows() > 1 && yv.dims().cols() > 1) ? yv.dims().cols() : 1;
+                for (keel::usize c = 0; c < nCols; ++c) groups.push_back(keel::as<keel::f64>(c + 1));
+            }
+            if (groups.empty()) continue;
+            keel::f64 minGap = 1.0;
+            for (keel::usize k = 1; k < groups.size(); ++k) {
+                minGap = keel::min(minGap, keel::max(0.1, groups[k] - groups[k - 1]));
+            }
+            const keel::f64 hw = minGap * 0.25;
+            const keel::f64 capW = hw * 0.45;
+            const RenderRgb boxFill = ds.hasFaceColor ? ds.faceColor : RenderRgb(153, 198, 232);
+            const RenderRgb boxEdge = RenderRgb(0, 114, 189);
+
+            RenderDataset outliers;
+            outliers.kind = RenderChartKind::Scatter;
+            outliers.marker = keel::String::from("o");
+            outliers.markerSize = 4.5;
+            outliers.color = RenderRgb(217, 83, 25);
+            outliers.hasColor = true;
+            outliers.handleVisible = false;
+
+            for (keel::usize gi = 0; gi < groups.size(); ++gi) {
+                const keel::f64 gx = groups[gi];
+                keel::Array<keel::f64> sample;
+                if (hasX) {
+                    for (keel::usize k = 0; k < yvv.size(); ++k) {
+                        if (xvv[k] == gx && keel::is_finite(yvv[k])) sample.push_back(yvv[k]);
+                    }
+                } else if (yv.dims().rows() > 1 && yv.dims().cols() > 1) {
+                    const keel::usize rr = yv.dims().rows();
+                    for (keel::usize r = 0; r < rr; ++r) {
+                        const keel::f64 v = yvv[r + gi * rr];
+                        if (keel::is_finite(v)) sample.push_back(v);
+                    }
+                } else {
+                    for (keel::usize k = 0; k < yvv.size(); ++k) {
+                        if (keel::is_finite(yvv[k])) sample.push_back(yvv[k]);
+                    }
+                }
+                if (sample.empty()) continue;
+                keel::sort(sample.begin(), sample.end());
+                auto quant = [&](keel::f64 p) -> keel::f64 {
+                    if (sample.size() == 1) return sample[0];
+                    const keel::f64 idx = p * keel::as<keel::f64>(sample.size() - 1);
+                    const keel::usize i0 = keel::as<keel::usize>(keel::floor(idx));
+                    const keel::usize i1 = keel::min(i0 + 1, sample.size() - 1);
+                    const keel::f64 f = idx - keel::as<keel::f64>(i0);
+                    return sample[i0] * (1.0 - f) + sample[i1] * f;
+                };
+                const keel::f64 q1 = quant(0.25), med = quant(0.50), q3 = quant(0.75);
+                const keel::f64 iqr = q3 - q1;
+                const keel::f64 fLo = q1 - 1.5 * iqr, fHi = q3 + 1.5 * iqr;
+                keel::f64 wLo = q1, wHi = q3;
+                bool gotLo = false;
+                for (keel::f64 v : sample) {
+                    if (v < fLo || v > fHi) {
+                        outliers.x.push_back(gx);
+                        outliers.y.push_back(v);
+                    } else {
+                        if (!gotLo) { wLo = v; gotLo = true; }
+                        wHi = v;
+                    }
+                }
+                auto pushSeg = [&](keel::f64 x0, keel::f64 y0, keel::f64 x1, keel::f64 y1, RenderRgb col, keel::f64 lw) {
+                    RenderDataset ln;
+                    ln.kind = RenderChartKind::Line;
+                    ln.handleVisible = false;
+                    ln.color = col; ln.hasColor = true;
+                    ln.lineWidth = lw;
+                    ln.x.push_back(x0); ln.x.push_back(x1);
+                    ln.y.push_back(y0); ln.y.push_back(y1);
+                    dst.datasets.push_back(keel::move(ln));
+                };
+                // Lower & upper whiskers
+                pushSeg(gx, wLo, gx, q1, boxEdge, 1.0);
+                pushSeg(gx - capW, wLo, gx + capW, wLo, boxEdge, 1.0);
+                pushSeg(gx, q3, gx, wHi, boxEdge, 1.0);
+                pushSeg(gx - capW, wHi, gx + capW, wHi, boxEdge, 1.0);
+                // Box polygon
+                RenderDataset box;
+                box.kind = RenderChartKind::Polygon;
+                box.handleVisible = (gi == 0);
+                box.label = (gi == 0) ? ds.label.clone() : keel::String{};
+                box.faceColor = boxFill; box.hasFaceColor = true;
+                box.edgeColor = boxEdge; box.hasEdgeColor = true;
+                box.lineWidth = 1.1;
+                box.x.push_back(gx - hw); box.y.push_back(q1);
+                box.x.push_back(gx + hw); box.y.push_back(q1);
+                box.x.push_back(gx + hw); box.y.push_back(q3);
+                box.x.push_back(gx - hw); box.y.push_back(q3);
+                dst.datasets.push_back(keel::move(box));
+                // Median line
+                pushSeg(gx - hw, med, gx + hw, med, RenderRgb(20, 60, 110), 1.6);
+            }
+            if (!outliers.x.empty()) {
+                dst.datasets.push_back(keel::move(outliers));
+            }
+            continue;
         }
         case ClassId::ErrorBar: {
             ds.kind = RenderChartKind::ErrorBar;

@@ -137,13 +137,20 @@ inline bool is3dDataset(const RenderDataset &ds) noexcept
     return ds.kind == RenderChartKind::Surface
         || ds.kind == RenderChartKind::Mesh
         || ds.kind == RenderChartKind::Waterfall
-        || (ds.kind == RenderChartKind::Plot3 && !ds.z.empty());
+        || ds.contourAtZMin
+        || (ds.kind == RenderChartKind::Plot3 && !ds.z.empty())
+        || (ds.kind == RenderChartKind::Scatter && !ds.z.empty())
+        || (ds.kind == RenderChartKind::Stem && !ds.z.empty())
+        || (ds.kind == RenderChartKind::Quiver && !ds.z.empty())
+        || (ds.kind == RenderChartKind::Polygon && !ds.z.empty());
 }
 
 inline bool is3dDataset(const RenderAxes &ax, const RenderDataset &ds) noexcept
 {
     if (is2dFlatSurface(ax, ds))
         return false;
+    if (ds.kind == RenderChartKind::Contour && !isTopDown2dView(ax))
+        return true;
     return is3dDataset(ds);
 }
 

@@ -257,8 +257,8 @@ void render2dSeries(const RenderAxes &ax, const PlotTransform &tf,
             break;
         }
         case RenderChartKind::Stem: {
-            const keel::f64 base = 0.0;
-            if (!YRs.log && base >= YRs.lo && base <= YRs.hi) {
+            const keel::f64 base = ds.baseValue;
+            if (!YRs.log) {
                 for (keel::usize k = 0; k < n; ++k) {
                     const keel::f64 xv = xAt(k), yv = ds.y[k];
                     if (!validPoint(tf, rightY, xv, yv)) continue;

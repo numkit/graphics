@@ -7,6 +7,7 @@
 #include <keel/number.h>
 #include <keel/array.h>
 #include <numkit/engine/reactive_session.hpp>
+#include <numkit/graphics/figure_render.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include "dual_engine_fixture.hpp"
 #include <numkit/value/subscripts.hpp>
@@ -1842,6 +1843,74 @@ TEST_P(GraphicsSceneTest, SubplotColorbarAlignmentAndBasePositionContract)
          "axR = subplot(1, 2, 2); plot(1:10, 1:10);"
          "cbLp = cbL.Position; pR = axR.Position;");
     EXPECT_LT(evalScalar("cbLp(1) + cbLp(3) + 0.02"), evalScalar("pR(1)"));
+}
+
+TEST_P(GraphicsSceneTest, ShowcaseParityPolarWaterfallPieAndAnnotation)
+{
+    auto &sc = numkit::gfx::scene(engine);
+
+    // 1. polarhistogram replaces empty Cartesian subplot Axes with PolarAxes and creates Histogram node
+    eval("close all force;"
+         "f = figure('Visible', 'off', 'Position', [0 0 900 500]);"
+         "axPh = subplot(1, 2, 1);"
+         "origLeft = axPh.Position(1);"
+         "h = polarhistogram([0.2 0.3 1.5 1.7 3.1], 6, 'FaceAlpha', 0.7);"
+         "phParent = h.Parent;"
+         "phType = h.Type;"
+         "phParentType = phParent.Type;"
+         "phNewLeft = phParent.Position(1);"
+         "phRHi = phParent.RLim(2);"
+         "phEdges = numel(h.BinEdges);"
+         "phVals = numel(h.Values);");
+    EXPECT_EQ(evalString("phType"), "histogram");
+    EXPECT_EQ(evalString("phParentType"), "polaraxes");
+    EXPECT_NEAR(evalScalar("phNewLeft"), evalScalar("origLeft"), 1e-6);
+    EXPECT_GT(evalScalar("phRHi"), 0.0);
+    EXPECT_EQ(evalScalar("phEdges"), 7.0);
+    EXPECT_EQ(evalScalar("phVals"), 6.0);
+
+    // 2. polarscatter positional (th, r, sz, c, 'filled') sets SizeData, CData, MarkerFaceColor, and CLim
+    eval("subplot(1, 2, 2);"
+         "s = polarscatter([0 1 2], [10 20 30], [25 50 75], [-5 0 10], 'filled');"
+         "psParent = s.Parent;"
+         "psSzN = numel(s.SizeData);"
+         "psCN = numel(s.CData);"
+         "psMfc = s.MarkerFaceColor;"
+         "psCLim = psParent.CLim;");
+    EXPECT_EQ(evalScalar("psSzN"), 3.0);
+    EXPECT_EQ(evalScalar("psCN"), 3.0);
+    EXPECT_EQ(evalString("psMfc"), "flat");
+    EXPECT_NEAR(evalScalar("psCLim(1)"), -5.0, 1e-6);
+    EXPECT_NEAR(evalScalar("psCLim(2)"), 10.0, 1e-6);
+
+    // 3. pie enforces DataAspectRatio == [1 1 1]
+    eval("fPie = figure('Visible', 'off');"
+         "pie([38 26 18], [1 0 0], {'A', 'B', 'C'});"
+         "pieDar = gca().DataAspectRatio;");
+    EXPECT_NEAR(evalScalar("pieDar(1)"), 1.0, 1e-6);
+    EXPECT_NEAR(evalScalar("pieDar(2)"), 1.0, 1e-6);
+    EXPECT_NEAR(evalScalar("pieDar(3)"), 1.0, 1e-6);
+
+    // 4. waterfall creates Tag='waterfall', FaceColor='interp', and non-empty FaceVertexCData
+    eval("fWf = figure('Visible', 'off');"
+         "hWf = waterfall(peaks(10));"
+         "wfTag = hWf.Tag;"
+         "wfFc = hWf.FaceColor;"
+         "wfFvcdN = numel(hWf.FaceVertexCData);");
+    EXPECT_EQ(evalString("wfTag"), "waterfall");
+    EXPECT_EQ(evalString("wfFc"), "interp");
+    EXPECT_GT(evalScalar("wfFvcdN"), 0.0);
+
+    // 5. Borderless centered textbox annotation projects hasEdge == false and halign == Center
+    eval("annotation(fWf, 'textbox', [0.2 0.01 0.4 0.04], 'String', 'Note', "
+         "'EdgeColor', 'none', 'HorizontalAlignment', 'center');");
+    const numkit::gfx::NodeId wfFigId = sc.currentFigureId();
+    ASSERT_NE(wfFigId, numkit::gfx::kInvalidNodeId);
+    numkit::FigureState state;
+    ASSERT_TRUE(numkit::gfx::projectSceneFigureToRenderState(sc, wfFigId, state));
+    ASSERT_FALSE(state.annotations.empty());
+    EXPECT_FALSE(state.annotations.back().hasEdge);
+    EXPECT_EQ(state.annotations.back().halign, numkit::RenderHAlign::Center);
 }
 
 INSTANTIATE_DUAL(GraphicsSceneTest);

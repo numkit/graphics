@@ -175,11 +175,17 @@ void scene_annotation(keel::ArrayRef<Value> args, keel::usize nargout,
     if (figId == kInvalidNodeId)
         figId = scene.ensureCurrentFigure();
 
-    // Skip shape type token ('textbox', 'rectangle', 'ellipse', 'line', 'arrow', ...)
-    if (idx < args.size() && args[idx].isText())
-        ++idx;
+    // Capture shape type token ('textbox', 'rectangle', 'ellipse', 'line', 'arrow', 'textarrow')
+    keel::String shapeKind = keel::String::from("textbox", mr);
+    if (idx < args.size() && args[idx].isText()) {
+        shapeKind = args[idx++].toString();
+        shapeKind.to_ascii_lower_in_place();
+    }
 
     const NodeId tid = scene.createChartNode(ClassId::TextBox, figId, false);
+    if (scene.hasNode(tid)) {
+        scene.seedProperty(tid, "Tag", Value::fromString(shapeKind, mr), mr);
+    }
     if (idx < args.size() && args[idx].isNumeric()) {
         if (args[idx].numel() == 4)
             scene.setProperty(tid, "Position", args[idx++], mr);
@@ -316,8 +322,81 @@ void scene_polarscatter(keel::ArrayRef<Value> args, keel::usize nargout,
             scene.seedProperty(sid, "YData", flattenToRowVec(args[idx++], mr), mr);
         }
     }
+    // Optional SizeData (numeric or empty [])
+    if (idx < args.size() && args[idx].isNumeric()) {
+        if (!args[idx].isEmpty())
+            scene.setProperty(sid, "SizeData", flattenToRowVec(args[idx], mr), mr);
+        ++idx;
+    }
+    // Optional Color C, 'filled', or marker spec
+    const ClassSchema &scSchema = schemaFor(ClassId::Scatter);
+    if (idx < args.size()) {
+        if (args[idx].isNumeric()) {
+            if (!args[idx].isEmpty())
+                scene.setProperty(sid, "CData", ensure2DDouble(args[idx], mr), mr);
+            ++idx;
+        } else if (args[idx].isText()) {
+            const keel::String tok = args[idx].toString();
+            if (asciiEqualNoCase(tok, "filled")) {
+                scene.setProperty(sid, "MarkerFaceColor", Value::fromString("flat", mr), mr);
+                ++idx;
+            } else if (!(((args.size() - idx) % 2 == 0) && scSchema.findExactNoCase(tok) != nullptr)) {
+                ParsedLineSpec ls = parseLineSpec(tok, mr);
+                if (ls.valid) {
+                    if (!ls.color.empty()) {
+                        Value rgb = parseColorSpec(Value::fromString(ls.color, mr), false, false, "CData", mr);
+                        scene.setProperty(sid, "CData", rgb, mr);
+                    }
+                    if (!ls.marker.empty())
+                        scene.setProperty(sid, "Marker", Value::fromString(ls.marker, mr), mr);
+                    ++idx;
+                }
+            }
+        }
+    }
+    while (idx < args.size() && args[idx].isText()) {
+        const keel::String tok = args[idx].toString();
+        if (asciiEqualNoCase(tok, "filled")) {
+            scene.setProperty(sid, "MarkerFaceColor", Value::fromString("flat", mr), mr);
+            ++idx;
+            continue;
+        }
+        if (((args.size() - idx) % 2 == 0) && scSchema.findExactNoCase(tok) != nullptr)
+            break;
+        ParsedLineSpec ls = parseLineSpec(tok, mr);
+        if (ls.valid && !ls.marker.empty()) {
+            scene.setProperty(sid, "Marker", Value::fromString(ls.marker, mr), mr);
+            ++idx;
+            continue;
+        }
+        break;
+    }
     if (idx < args.size())
         applyNameValuePairs(scene, sid, args, idx, mr);
+    // Keep PolarAxes CLim synced with scalar CData vector
+    if (scene.hasNode(sid) && scene.hasProperty(sid, "CData")) {
+        const Value cd = scene.getProperty(sid, "CData", mr);
+        const Value xd = scene.getProperty(sid, "XData", mr);
+        if (cd.isNumeric() && cd.numel() > 1 && cd.numel() == xd.numel() &&
+            !(cd.dims().rows() == xd.numel() && cd.dims().cols() == 3)) {
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            const auto cdv = numkit::coerce::viewDouble(cd, scratch);
+            keel::f64 clo = keel::Limits<keel::f64>::infinity();
+            keel::f64 chi = -keel::Limits<keel::f64>::infinity();
+            for (keel::usize i = 0; i < cdv.size(); ++i) {
+                if (keel::is_finite(cdv[i])) {
+                    clo = keel::min(clo, cdv[i]);
+                    chi = keel::max(chi, cdv[i]);
+                }
+            }
+            if (keel::is_finite(clo) && keel::is_finite(chi) && chi > clo) {
+                Value clim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
+                clim.dataMut<keel::f64>()[0] = clo;
+                clim.dataMut<keel::f64>()[1] = chi;
+                scene.setProperty(paxId, "CLim", clim, mr);
+            }
+        }
+    }
     scene.recomputeAxesAutoLimits(paxId, mr);
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(sid, mr) : Value();
 }

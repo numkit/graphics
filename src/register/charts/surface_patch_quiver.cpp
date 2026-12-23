@@ -347,19 +347,26 @@ void scene_waterfall(keel::ArrayRef<Value> args, keel::usize nargout,
         const keel::ArrayRef<keel::f64> ydv = numkit::coerce::viewDouble(yd, scratch);
         const keel::ArrayRef<keel::f64> zdv = numkit::coerce::viewDouble(zd, scratch);
         keel::f64 zBase = keel::Limits<keel::f64>::infinity();
+        keel::f64 zMax = -keel::Limits<keel::f64>::infinity();
         for (keel::usize i = 0; i < zdv.size(); ++i) {
             const keel::f64 v = zdv[i];
-            if (keel::is_finite(v)) zBase = keel::min(zBase, v);
+            if (keel::is_finite(v)) {
+                zBase = keel::min(zBase, v);
+                zMax = keel::max(zMax, v);
+            }
         }
         if (!keel::is_finite(zBase)) zBase = 0.0;
+        if (!keel::is_finite(zMax) || zMax <= zBase) zMax = zBase + 1.0;
 
-        // Each row becomes a curtain polygon of (C + 5) vertices (matches reference waterfall patch).
-        const keel::usize ptsPerRow = C + 5;
+        // Clean (C + 2)-vertex non-degenerate curtain polygon per row with per-vertex Z coloring.
+        const keel::usize ptsPerRow = C + 2;
         const keel::usize totalV = R * ptsPerRow;
         Value verts = Value::matrix(totalV, 3, ValueType::DOUBLE, mr);
         Value faces = Value::matrix(R, ptsPerRow, ValueType::DOUBLE, mr);
+        Value cdata = Value::matrix(totalV, 1, ValueType::DOUBLE, mr);
         keel::f64 *vd = verts.dataMut<keel::f64>();
         keel::f64 *fd = faces.dataMut<keel::f64>();
+        keel::f64 *cd = cdata.dataMut<keel::f64>();
         for (keel::usize r = 0; r < R; ++r) {
             auto xOf = [&](keel::usize c) { return xGrid ? xdv[r + c * R] : (c < xdv.size() ? xdv[c] : keel::as<keel::f64>(c + 1)); };
             auto yOf = [&](keel::usize c) { return yGrid ? ydv[r + c * R] : (r < ydv.size() ? ydv[r] : keel::as<keel::f64>(r + 1)); };
@@ -368,19 +375,25 @@ void scene_waterfall(keel::ArrayRef<Value> args, keel::usize nargout,
                 vd[gi]              = x;
                 vd[gi + totalV]     = y;
                 vd[gi + 2 * totalV] = z;
+                cd[gi]              = z;
                 fd[r + localIdx * R] = keel::as<keel::f64>(gi + 1);
             };
             setV(0, xOf(0), yOf(0), zBase);
-            setV(1, xOf(0), yOf(0), zdv[r]);
             for (keel::usize c = 0; c < C; ++c)
-                setV(c + 2, xOf(c), yOf(c), zdv[r + c * R]);
-            setV(C + 2, xOf(C - 1), yOf(C - 1), zdv[r + (C - 1) * R]);
-            setV(C + 3, xOf(C - 1), yOf(C - 1), zBase);
-            setV(C + 4, xOf(C - 1), yOf(C - 1), zBase);
+                setV(c + 1, xOf(c), yOf(c), zdv[r + c * R]);
+            setV(C + 1, xOf(C - 1), yOf(C - 1), zBase);
         }
         if (scene.hasNode(pid)) {
             scene.seedProperty(pid, "Vertices", keel::move(verts), mr);
             scene.seedProperty(pid, "Faces", keel::move(faces), mr);
+            scene.seedProperty(pid, "FaceVertexCData", keel::move(cdata), mr);
+            scene.seedProperty(pid, "FaceColor", Value::fromString("interp", mr), mr);
+            scene.seedProperty(pid, "EdgeColor", Value::fromString("flat", mr), mr);
+            scene.seedProperty(pid, "Tag", Value::fromString("waterfall", mr), mr);
+            Value clim = Value::matrix(1, 2, ValueType::DOUBLE, mr);
+            clim.dataMut<keel::f64>()[0] = zBase;
+            clim.dataMut<keel::f64>()[1] = zMax;
+            scene.setProperty(axId, "CLim", clim, mr);
         }
         scene.syncPatchVerticesAndData(pid, "Vertices", mr);
     }
