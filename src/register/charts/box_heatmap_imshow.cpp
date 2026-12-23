@@ -124,27 +124,53 @@ void scene_histogram2(keel::ArrayRef<Value> args, keel::usize nargout,
 
     // Bin counts (nbx x nby) — reference-engine Histogram2.Values is length(XBinEdges)-1 by length(YBinEdges)-1
     Value counts = Value::matrix(nbx, nby, ValueType::DOUBLE, mr);
-    for (keel::usize k = 0; k < nbx * nby; ++k) counts.dataMut<keel::f64>()[k] = 0.0;
+    keel::f64 *countsPtr = counts.dataMut<keel::f64>();
+    for (keel::usize k = 0; k < nbx * nby; ++k) countsPtr[k] = 0.0;
     keel::f64 totalCount = 0.0;
     const keel::f64 *xep = xEdges.data<keel::f64>();
     const keel::f64 *yep = yEdges.data<keel::f64>();
-    auto findBin = [](const keel::f64 *ep, keel::usize nb, keel::f64 v) -> keel::i64 {
-        if (v < ep[0] || v > ep[nb])
-            return -1;
+    auto isMonotonicEdges = [](const keel::f64 *ep, keel::usize nb) noexcept -> bool {
+        if (nb == 0) return false;
         for (keel::usize b = 0; b < nb; ++b) {
-            const keel::f64 e0 = ep[b], e1 = ep[b + 1];
-            if (b + 1 == nb ? (v >= e0 && v <= e1) : (v >= e0 && v < e1))
-                return keel::as<keel::i64>(b);
+            if (!keel::is_finite(ep[b]) || !keel::is_finite(ep[b + 1]) || ep[b + 1] < ep[b])
+                return false;
         }
-        return -1;
+        return true;
+    };
+    const bool xMono = isMonotonicEdges(xep, nbx);
+    const bool yMono = isMonotonicEdges(yep, nby);
+    auto findBin = [](const keel::f64 *ep, keel::usize nb, bool isMono, keel::f64 v) noexcept -> keel::i64 {
+        if (!isMono) {
+            for (keel::usize b = 0; b < nb; ++b) {
+                const keel::f64 e0 = ep[b], e1 = ep[b + 1];
+                if (b + 1 == nb ? (v >= e0 && v <= e1) : (v >= e0 && v < e1))
+                    return keel::as<keel::i64>(b);
+            }
+            return -1;
+        }
+        if (!(v >= ep[0]) || !(v <= ep[nb]))
+            return -1;
+        if (v == ep[nb])
+            return keel::as<keel::i64>(nb - 1);
+        keel::usize lo = 0, hi = nb;
+        while (lo < hi) {
+            const keel::usize mid = lo + (hi - lo) / 2;
+            if (ep[mid] <= v)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        if (lo == 0) return -1;
+        const keel::usize b = lo - 1;
+        return (v >= ep[b] && v < ep[b + 1]) ? keel::as<keel::i64>(b) : -1;
     };
     for (keel::usize i = 0; i < n; ++i) {
         const keel::f64 xv = xvp[i], yv = yvp[i];
         if (!keel::is_finite(xv) || !keel::is_finite(yv)) continue;
-        const keel::i64 bx = findBin(xep, nbx, xv);
-        const keel::i64 by = findBin(yep, nby, yv);
+        const keel::i64 bx = findBin(xep, nbx, xMono, xv);
+        const keel::i64 by = findBin(yep, nby, yMono, yv);
         if (bx >= 0 && by >= 0) {
-            counts.dataMut<keel::f64>()[keel::as<keel::usize>(bx) + keel::as<keel::usize>(by) * nbx] += 1.0;
+            countsPtr[keel::as<keel::usize>(bx) + keel::as<keel::usize>(by) * nbx] += 1.0;
             totalCount += 1.0;
         }
     }

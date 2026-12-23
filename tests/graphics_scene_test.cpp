@@ -1917,4 +1917,26 @@ TEST_P(GraphicsSceneTest, ShowcaseParityPolarWaterfallPieAndAnnotation)
     EXPECT_EQ(state.annotations.back().halign, numkit::RenderHAlign::Center);
 }
 
+TEST_P(GraphicsSceneTest, Histogram2LargeBinarySearchExactCount)
+{
+    eval("close all force;"
+         "rng(7);"
+         "hx = randn(1, 200000);"
+         "hy = 0.5 * hx + randn(1, 200000);"
+         "f = figure('Visible', 'off');"
+         "h = histogram2(hx, hy, [64, 64], 'DisplayStyle', 'tile');"
+         "hv = h.Values;"
+         "hs = sum(hv(:));"
+         "hr = size(hv, 1);"
+         "hc = size(hv, 2);"
+         "hDup = histogram2([0 1 1 2], [0 1 1 2], [0 1 1 2], [0 1 1 2]);"
+         "dupS = sum(hDup.Values(:));"
+         "dupEdge = hDup.Values(3, 3);");
+    EXPECT_NEAR(evalScalar("hs"), 200000.0, 1e-6);
+    EXPECT_EQ(evalScalar("hr"), 64.0);
+    EXPECT_EQ(evalScalar("hc"), 64.0);
+    EXPECT_NEAR(evalScalar("dupS"), 4.0, 1e-6);
+    EXPECT_NEAR(evalScalar("dupEdge"), 3.0, 1e-6);
+}
+
 INSTANTIATE_DUAL(GraphicsSceneTest);
