@@ -178,6 +178,13 @@ public:
     /// @return True if `axId` currently holds an auto-managed pre-decoration base slot; false otherwise.
     bool tryGetBasePosition(NodeId axId, keel::f64 outBasePos[4]) const noexcept;
     void linkAxes(keel::ArrayRef<NodeId> axIds, keel::StringRef mode);
+    /// Queries the active `linkaxes` group membership of `axId`, if any.
+    /// @param axId Axes node identifier.
+    /// @param outGroupId Receives a non-negative 0-based link group index when returning `true` (`-1` otherwise).
+    /// @param outLinkX Receives `true` when the group synchronizes X limits.
+    /// @param outLinkY Receives `true` when the group synchronizes Y limits.
+    /// @return True if `axId` belongs to an active multi-axes link group; false otherwise.
+    bool tryGetAxisLinkInfo(NodeId axId, keel::i32 &outGroupId, bool &outLinkX, bool &outLinkY) const noexcept;
     NodeId containingFigure(NodeId id) const noexcept;
 
     // ── Chart Primitives, Annotations & Live Auto-Limits ────────────────

@@ -521,6 +521,28 @@ void GraphicsScene::linkAxes(keel::ArrayRef<NodeId> axIds, keel::StringRef mode)
     impl_->linkGroups_.push_back(keel::move(grp));
 }
 
+bool GraphicsScene::tryGetAxisLinkInfo(NodeId axId, keel::i32 &outGroupId, bool &outLinkX, bool &outLinkY) const noexcept
+{
+    outGroupId = -1;
+    outLinkX = false;
+    outLinkY = false;
+    for (keel::usize g = 0u; g < impl_->linkGroups_.size(); ++g) {
+        const AxisLinkGroup &grp = impl_->linkGroups_[g];
+        if (grp.axes.size() < 2u || (!grp.linkX && !grp.linkY)) {
+            continue;
+        }
+        for (keel::usize i = 0u; i < grp.axes.size(); ++i) {
+            if (grp.axes[i] == axId) {
+                outGroupId = keel::as<keel::i32>(g);
+                outLinkX = grp.linkX;
+                outLinkY = grp.linkY;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 
 void GraphicsScene::Impl::syncAxesToRuler(NodeId axId, char axisChar, keel::StringRef axProp,
                                     const Value &val, keel::Allocator *mr)
