@@ -389,12 +389,21 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
             keel::sort(faces.begin(), faces.end(), [](const Face3 &a, const Face3 &b) { return a.depth < b.depth; });
             const keel::f64 ew = keel::max(0.85, (ds.lineWidth > 0.0 ? ds.lineWidth : 0.8) * ptToPx);
             const RenderRgb fixedFill = ds.hasFaceColor ? ds.faceColor : plotBoxBgFor(darkSurface);
+            const bool isWaterfall = (ds.kind == RenderChartKind::Waterfall);
+            const bool whiteFace = !ds.hasFaceColor || (ds.faceColor.r >= 250u && ds.faceColor.g >= 250u && ds.faceColor.b >= 250u);
             for (const auto &fc : faces) {
-                if (!ds.faceNone) addPoly(out, fc.px.as_ref(), fc.py.as_ref(), (ds.kind == RenderChartKind::Waterfall) ? blendRgb(zColor(fc.zAvg), plotBoxBgFor(darkSurface), 0.72) : fixedFill, true);
+                if (!ds.faceNone) {
+                    const RenderRgb fillCol = (isWaterfall && whiteFace) ? plotBoxBgFor(darkSurface) : fixedFill;
+                    addPoly(out, fc.px.as_ref(), fc.py.as_ref(), fillCol, true);
+                }
                 if (!ds.edgeNone) {
-                    keel::Array<keel::f64> edgeX = fc.px.clone(), edgeY = fc.py.clone();
-                    edgeX.push_back(fc.px[0]); edgeY.push_back(fc.py[0]);
-                    addLine(out, edgeX.as_ref(), edgeY.as_ref(), ds.hasEdgeColor ? ds.edgeColor : zColor(fc.zAvg), ew);
+                    if (isWaterfall) {
+                        addLine(out, fc.px.as_ref(), fc.py.as_ref(), ds.hasEdgeColor ? ds.edgeColor : zColor(fc.zAvg), ew);
+                    } else {
+                        keel::Array<keel::f64> edgeX = fc.px.clone(), edgeY = fc.py.clone();
+                        edgeX.push_back(fc.px[0]); edgeY.push_back(fc.py[0]);
+                        addLine(out, edgeX.as_ref(), edgeY.as_ref(), ds.hasEdgeColor ? ds.edgeColor : zColor(fc.zAvg), ew);
+                    }
                 }
             }
         }

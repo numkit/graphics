@@ -382,12 +382,18 @@ void scene_waterfall(keel::ArrayRef<Value> args, keel::usize nargout,
             for (keel::usize c = 0; c < C; ++c)
                 setV(c + 1, xOf(c), yOf(c), zdv[r + c * R]);
             setV(C + 1, xOf(C - 1), yOf(C - 1), zBase);
+            // Suppress bottom horizontal floor-closing edge while keeping curtain vertices finite for hidden-line occlusion.
+            cd[r * ptsPerRow + (C + 1)] = keel::Limits<keel::f64>::quiet_nan();
         }
         if (scene.hasNode(pid)) {
             scene.seedProperty(pid, "Vertices", keel::move(verts), mr);
             scene.seedProperty(pid, "Faces", keel::move(faces), mr);
             scene.seedProperty(pid, "FaceVertexCData", keel::move(cdata), mr);
-            scene.seedProperty(pid, "FaceColor", Value::fromString("interp", mr), mr);
+            Value w = Value::matrix(1, 3, ValueType::DOUBLE, mr);
+            w.dataMut<keel::f64>()[0] = 1.0;
+            w.dataMut<keel::f64>()[1] = 1.0;
+            w.dataMut<keel::f64>()[2] = 1.0;
+            scene.seedProperty(pid, "FaceColor", keel::move(w), mr);
             scene.seedProperty(pid, "EdgeColor", Value::fromString("flat", mr), mr);
             scene.seedProperty(pid, "Tag", Value::fromString("waterfall", mr), mr);
             Value clim = Value::matrix(1, 2, ValueType::DOUBLE, mr);

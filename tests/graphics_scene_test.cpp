@@ -1891,14 +1891,18 @@ TEST_P(GraphicsSceneTest, ShowcaseParityPolarWaterfallPieAndAnnotation)
     EXPECT_NEAR(evalScalar("pieDar(2)"), 1.0, 1e-6);
     EXPECT_NEAR(evalScalar("pieDar(3)"), 1.0, 1e-6);
 
-    // 4. waterfall creates Tag='waterfall', FaceColor='interp', and non-empty FaceVertexCData
+    // 4. waterfall creates Tag='waterfall', hidden-line white FaceColor=[1 1 1], EdgeColor='flat', and FaceVertexCData
     eval("fWf = figure('Visible', 'off');"
          "hWf = waterfall(peaks(10));"
          "wfTag = hWf.Tag;"
          "wfFc = hWf.FaceColor;"
+         "wfEc = hWf.EdgeColor;"
          "wfFvcdN = numel(hWf.FaceVertexCData);");
     EXPECT_EQ(evalString("wfTag"), "waterfall");
-    EXPECT_EQ(evalString("wfFc"), "interp");
+    EXPECT_EQ(evalString("wfEc"), "flat");
+    EXPECT_NEAR(evalScalar("wfFc(1)"), 1.0, 1e-6);
+    EXPECT_NEAR(evalScalar("wfFc(2)"), 1.0, 1e-6);
+    EXPECT_NEAR(evalScalar("wfFc(3)"), 1.0, 1e-6);
     EXPECT_GT(evalScalar("wfFvcdN"), 0.0);
 
     // 5. Borderless centered textbox annotation projects hasEdge == false and halign == Center
