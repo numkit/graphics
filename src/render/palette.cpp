@@ -320,7 +320,7 @@ RenderRgb adaptInkForSurface(RenderRgb c, bool dark) noexcept
     const keel::f64 lum = 0.2126 * keel::as<keel::f64>(c.r) +
                           0.7152 * keel::as<keel::f64>(c.g) +
                           0.0722 * keel::as<keel::f64>(c.b);
-    if ((hi - lo) <= 18u && lum < 85.0) {
+    if ((hi - lo) <= 18 && lum < 85.0) {
         return RenderRgb(232u, 236u, 242u);
     }
     return c;
