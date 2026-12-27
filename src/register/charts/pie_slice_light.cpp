@@ -110,8 +110,8 @@ void scene_pie(keel::ArrayRef<Value> args, keel::usize nargout,
         const keel::f64 sm = keel::sin(mid);
         const NodeId tid = scene.createText(axId, offX + 1.08 * cm, offY + 1.08 * sm, 0.0, lbl);
         if (scene.hasNode(tid)) {
-            const char *ha = (cm > 0.18) ? "left" : ((cm < -0.18) ? "right" : "center");
-            const char *va = (sm > 0.65) ? "bottom" : ((sm < -0.65) ? "top" : "middle");
+            const keel::StringRef ha = (cm > 0.18) ? "left" : ((cm < -0.18) ? "right" : "center");
+            const keel::StringRef va = (sm > 0.65) ? "bottom" : ((sm < -0.65) ? "top" : "middle");
             scene.setProperty(tid, "HorizontalAlignment", Value::fromString(ha, mr), mr);
             scene.setProperty(tid, "VerticalAlignment", Value::fromString(va, mr), mr);
         }
