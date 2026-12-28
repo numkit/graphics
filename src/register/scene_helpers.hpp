@@ -81,6 +81,8 @@ inline void registerSceneEntries(Engine &engine, keel::ArrayRef<SceneBuiltinEntr
 {
     for (const auto &e : entries) {
         engine.registerFunction("", e.name, e.fn);
+        engine.registerFunction("graphics", e.name, e.fn);
+        engine.registerFunction("plot", e.name, e.fn);
         keel::SmallString<64> ns("graphics.");
         ns.append(e.sub);
         engine.registerFunction(ns, e.name, e.fn);
