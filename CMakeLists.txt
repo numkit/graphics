@@ -5,6 +5,15 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    foreach(_ig_env "$ENV{USERPROFILE}" "$ENV{HOME}")
+        if(NOT "${_ig_env}" STREQUAL "")
+            file(TO_CMAKE_PATH "${_ig_env}/.numkit" _ig_pfx)
+            list(APPEND CMAKE_IGNORE_PREFIX_PATH "${_ig_pfx}")
+        endif()
+    endforeach()
+endif()
+
 include(FetchContent)
 
 if(NOT TARGET numkit_engine)
@@ -92,7 +101,7 @@ target_link_libraries(numkit_graphics
     PRIVATE numkit_math keel::font keel::imagefile
 )
 
-if(TARGET numkit_c)
+if(TARGET numkit_engine_c)
     add_library(numkit_graphics_c SHARED src/c_api_gfx.cpp)
     add_library(numkit::graphics_c ALIAS numkit_graphics_c)
     target_compile_definitions(numkit_graphics_c PRIVATE NUMKIT_GFX_C_BUILD=1)
@@ -102,8 +111,8 @@ if(TARGET numkit_c)
             $<INSTALL_INTERFACE:include>
     )
     target_link_libraries(numkit_graphics_c
-        PUBLIC numkit_c
-        PRIVATE numkit numkit_graphics
+        PUBLIC numkit_engine_c
+        PRIVATE numkit_graphics
     )
     if(APPLE)
         set_target_properties(numkit_graphics_c PROPERTIES
@@ -140,6 +149,24 @@ if(NUMKIT_GRAPHICS_BUILD_TESTS AND NUMKIT_BUILD_TESTS)
         FetchContent_MakeAvailable(googletest)
     endif()
 
+    set(_gfx_saved_bt ${NUMKIT_BUILD_TESTS})
+    set(NUMKIT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    foreach(_gfx_tdep m_lang math linalg dsp str time table io)
+        if(NOT TARGET numkit_${_gfx_tdep})
+            if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../${_gfx_tdep}/CMakeLists.txt")
+                add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../${_gfx_tdep}" _deps/numkit_${_gfx_tdep})
+            else()
+                FetchContent_Declare(
+                    numkit_${_gfx_tdep}
+                    GIT_REPOSITORY https://github.com/numkit/${_gfx_tdep}.git
+                    GIT_TAG main
+                )
+                FetchContent_MakeAvailable(numkit_${_gfx_tdep})
+            endif()
+        endif()
+    endforeach()
+    set(NUMKIT_BUILD_TESTS ${_gfx_saved_bt} CACHE BOOL "" FORCE)
+
     add_executable(numkit_graphics_test
         tests/cpp_api_test.cpp
         tests/graphics_scene_test.cpp
@@ -147,15 +174,35 @@ if(NUMKIT_GRAPHICS_BUILD_TESTS AND NUMKIT_BUILD_TESTS)
     target_include_directories(numkit_graphics_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/tests
     )
-    target_link_libraries(numkit_graphics_test PRIVATE numkit_graphics numkit GTest::gtest_main)
+    target_link_libraries(numkit_graphics_test PRIVATE
+        numkit_graphics
+        numkit_engine
+        numkit_m_lang
+        numkit_math
+        numkit_linalg
+        numkit_dsp
+        numkit_str
+        numkit_time
+        numkit_table
+        numkit_io
+        GTest::gtest_main
+    )
     if(MSVC)
         target_compile_options(numkit_graphics_test PRIVATE /W4 /MP /bigobj)
     endif()
     add_test(NAME numkit_graphics_test COMMAND numkit_graphics_test)
 
-    if(TARGET numkit_graphics_c AND TARGET numkit_c)
+    if(TARGET numkit_graphics_c AND TARGET numkit_engine_c)
         add_executable(numkit_graphics_c_test tests/graphics_c_api_test.cpp)
-        target_link_libraries(numkit_graphics_c_test PRIVATE numkit_graphics_c numkit_c GTest::gtest_main)
+        target_link_libraries(numkit_graphics_c_test PRIVATE
+            numkit_graphics_c
+            numkit_engine_c
+            numkit_engine
+            numkit_m_lang
+            numkit_math
+            numkit_str
+            GTest::gtest_main
+        )
         if(MSVC)
             target_compile_options(numkit_graphics_c_test PRIVATE /W4 /MP /bigobj)
         endif()

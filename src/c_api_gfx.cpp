@@ -6,7 +6,7 @@
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/string.h>
-#include <numkit/bundle/c_api.h>
+#include <numkit/engine/c_api.h>
 #include <numkit/engine/engine.hpp>
 #include <numkit/graphics/c_api.h>
 #include <numkit/graphics/graphics_scene.hpp>
@@ -17,20 +17,15 @@
 namespace numkit::c_abi {
 NUMKIT_ENGINE_API Engine *unwrapEngine(numkit_engine_ctx *ctx) noexcept;
 NUMKIT_ENGINE_API const Engine *unwrapEngineConst(const numkit_engine_ctx *ctx) noexcept;
-NUMKIT_ENGINE_API void registerEngineInitHook(void (*hook)(Engine &));
 } // namespace numkit::c_abi
 
-namespace {
-struct GfxCAbiInitRegistrar {
-    GfxCAbiInitRegistrar()
-    {
-        numkit::c_abi::registerEngineInitHook(&numkit::GraphicsLibrary::install);
-    }
-};
-const GfxCAbiInitRegistrar gGfxCAbiInitRegistrar{};
-} // namespace
-
 extern "C" {
+
+void numkit_gfx_install(numkit_engine_ctx *ctx)
+{
+    auto *eng = numkit::c_abi::unwrapEngine(ctx);
+    if (eng) numkit::GraphicsLibrary::install(*eng);
+}
 
 int32_t numkit_gfx_root(const numkit_engine_ctx *ctx)
 {

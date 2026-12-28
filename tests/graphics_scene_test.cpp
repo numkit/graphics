@@ -662,7 +662,7 @@ TEST_P(GraphicsSceneTest, Phase4DirectSceneExportAndReactiveRollback)
     EXPECT_NE(getVarPtr("svgTxt")->toString().find("400"), std::string::npos);
 
     // 2. ReactiveSession checkpoints & rolls back GraphicsScene cleanly across hold on ticks
-    numkit::StandardEngine rEng;
+    numkit::test_support::TestEngine rEng;
     numkit::GraphicsLibrary::install(rEng);
     numkit::ReactiveSession rs(rEng);
     const char *script =

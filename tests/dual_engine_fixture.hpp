@@ -14,7 +14,7 @@
 
 #include <keel/core.h>
 #include <numkit/engine/engine.hpp>
-#include <numkit/bundle/standard_engine.hpp>
+#include "test_engine.hpp"
 #include <numkit/graphics/library.hpp>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -38,7 +38,7 @@ inline std::string backendName(const ::testing::TestParamInfo<BackendParam> &)
 class DualEngineTest : public ::testing::TestWithParam<BackendParam>
 {
 public:
-    StandardEngine engine;
+    numkit::test_support::TestEngine engine;
     std::string capturedOutput;
 
     void SetUp() override

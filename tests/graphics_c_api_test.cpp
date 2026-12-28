@@ -1,15 +1,37 @@
 // tests/graphics_c_api_test.cpp
 //
-// Standalone C-ABI tests for `numkit_graphics_c` (`numkit_gfx_*`) layered on `numkit_c`.
+// Standalone C-ABI tests for `numkit_graphics_c` (`numkit_gfx_*`) layered on `numkit_engine_c`.
 #include <numkit/graphics/c_api.h>
+#include <numkit/engine/engine.hpp>
+#include <numkit/m_lang/lang.hpp>
+#include <numkit/math.hpp>
+#include <numkit/str.hpp>
 
 #include <gtest/gtest.h>
+
+namespace numkit::c_abi {
+NUMKIT_ENGINE_API Engine *unwrapEngine(numkit_engine_ctx *ctx) noexcept;
+} // namespace numkit::c_abi
+
+namespace {
+numkit_engine_ctx *createGfxTestEngine(numkit_error *err)
+{
+    numkit_engine_ctx *ctx = numkit_engine_create(err);
+    if (!ctx) return nullptr;
+    auto *eng = numkit::c_abi::unwrapEngine(ctx);
+    numkit::m_lang::installLanguageRuntime(*eng);
+    numkit::str::install(*eng);
+    numkit::math::install(*eng);
+    numkit_gfx_install(ctx);
+    return ctx;
+}
+} // namespace
 
 TEST(NumkitGraphicsCApi, GraphicsSceneModelAndEvents)
 {
     const int64_t base = numkit_debug_live_values();
     numkit_error err{};
-    numkit_engine_ctx *ctx = numkit_engine_create(&err);
+    numkit_engine_ctx *ctx = createGfxTestEngine(&err);
     ASSERT_NE(ctx, nullptr) << err.message;
 
     const int32_t rootId = numkit_gfx_root(ctx);
@@ -64,7 +86,7 @@ TEST(NumkitGraphicsCApi, GraphicsSceneFullTreeTraversalAndLiveMutation)
 {
     const int64_t base = numkit_debug_live_values();
     numkit_error err{};
-    numkit_engine_ctx *ctx = numkit_engine_create(&err);
+    numkit_engine_ctx *ctx = createGfxTestEngine(&err);
     ASSERT_NE(ctx, nullptr) << err.message;
 
     const uint64_t g0 = numkit_gfx_generation(ctx);

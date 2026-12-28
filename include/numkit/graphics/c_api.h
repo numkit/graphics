@@ -2,12 +2,12 @@
  *
  * Self-contained C-ABI for the Handle Graphics Scene Model (`numkit_graphics_c`),
  * providing DOM tree traversal, property read/write, and incremental change events
- * layered on top of `numkit_c` (`numkit_engine_ctx`).
+ * layered on top of `numkit_engine_c` (`numkit_engine_ctx`).
  */
 #ifndef NUMKIT_GRAPHICS_C_API_H
 #define NUMKIT_GRAPHICS_C_API_H
 
-#include <numkit/bundle/c_api.h>
+#include <numkit/engine/c_api.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -28,6 +28,9 @@ extern "C" {
 #    define NUMKIT_GFX_API
 #  endif
 #endif
+
+/* Install Handle Graphics builtins and scene model into `ctx`. */
+NUMKIT_GFX_API void numkit_gfx_install(numkit_engine_ctx *ctx);
 
 /* ── Handle Graphics Scene Model (GUI-ready DOM & change events) ───────── */
 typedef enum numkit_gfx_event_kind_e {
