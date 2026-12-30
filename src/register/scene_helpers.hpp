@@ -36,6 +36,28 @@ inline bool isAxesLike(const GraphicsScene &scene, NodeId id) noexcept
     return cls == ClassId::Axes || cls == ClassId::PolarAxes;
 }
 
+inline bool isChartParentLike(const GraphicsScene &scene, NodeId id) noexcept
+{
+    const ClassId cls = scene.classOf(id);
+    return cls == ClassId::Axes || cls == ClassId::PolarAxes
+        || cls == ClassId::Group || cls == ClassId::HgTransform;
+}
+
+inline NodeId enclosingAxesOrSelf(const GraphicsScene &scene, NodeId id) noexcept
+{
+    NodeId cur = id;
+    keel::i32 guard = 0;
+    while (cur != kInvalidNodeId && guard++ < 64) {
+        if (isAxesLike(scene, cur))
+            return cur;
+        const ClassId cls = scene.classOf(cur);
+        if (cls != ClassId::Group && cls != ClassId::HgTransform)
+            break;
+        cur = scene.parentOf(cur);
+    }
+    return kInvalidNodeId;
+}
+
 inline NodeId resolveLeadingAxesOpt(const GraphicsScene &scene,
                                     keel::ArrayRef<Value> args,
                                     keel::usize &idx,
@@ -50,6 +72,15 @@ inline NodeId resolveLeadingAxesOpt(const GraphicsScene &scene,
     }
     return kInvalidNodeId;
 }
+
+NodeId resolvePlotTargetAxes(const GraphicsScene &scene,
+                             keel::ArrayRef<Value> args,
+                             keel::usize &idx,
+                             NodeId *explicitParentOut = nullptr,
+                             bool requireScalar = false) noexcept;
+
+void invokeSceneCallback(Engine &engine, NodeId srcId,
+                         keel::StringRef eventName, const Value &cb);
 
 inline void builtinNoop(keel::ArrayRef<Value>, keel::usize,
                         keel::MutArrayRef<Value> outs, CallContext &)

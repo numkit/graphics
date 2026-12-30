@@ -115,7 +115,13 @@ void scene_text(keel::ArrayRef<Value> args, keel::usize nargout,
     auto *mr = ctx.engine->allocator();
 
     keel::usize idx = 0;
-    const NodeId axId = resolveLeadingAxes(scene, args, idx);
+    NodeId explicitParent = kInvalidNodeId;
+    const NodeId resolvedAx = resolvePlotTargetAxes(scene, args, idx, &explicitParent);
+    const NodeId axId = (resolvedAx != kInvalidNodeId) ? resolvedAx : scene.ensureCurrentAxes();
+    const NodeId textParent = (explicitParent != kInvalidNodeId
+                               && (scene.classOf(explicitParent) == ClassId::Group
+                                   || scene.classOf(explicitParent) == ClassId::HgTransform))
+                                  ? explicitParent : axId;
 
     if (idx + 2 < args.size() && args[idx].isNumeric() && args[idx + 1].isNumeric()) {
         const Value &xv = args[idx];
@@ -167,7 +173,7 @@ void scene_text(keel::ArrayRef<Value> args, keel::usize nargout,
             const keel::f64 x = xvDv.empty() ? 0.0 : xvDv[k < xvDv.size() ? k : xvDv.size() - 1];
             const keel::f64 y = yvDv.empty() ? 0.0 : yvDv[k < yvDv.size() ? k : yvDv.size() - 1];
             const keel::f64 z = zvDv.empty() ? 0.0 : zvDv[k < zvDv.size() ? k : zvDv.size() - 1];
-            const NodeId tid = scene.createText(axId, x, y, z, elemText(*sv, k));
+            const NodeId tid = scene.createText(textParent, x, y, z, elemText(*sv, k));
             if (idx < args.size())
                 applyNameValuePairs(scene, tid, args, idx, mr);
             created.push_back(tid);
@@ -176,7 +182,7 @@ void scene_text(keel::ArrayRef<Value> args, keel::usize nargout,
         return;
     }
 
-    const NodeId tid = scene.createText(axId, 0.0, 0.0, 0.0, {});
+    const NodeId tid = scene.createText(textParent, 0.0, 0.0, 0.0, {});
     if (idx < args.size())
         applyNameValuePairs(scene, tid, args, idx, mr);
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(tid, mr) : Value();

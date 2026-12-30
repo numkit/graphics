@@ -246,6 +246,8 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                     dst.hasDataAspectRatio = true;
                     dst.dataAspectX = darv[0];
                     dst.dataAspectY = darv[1];
+                    if (darv.size() >= 3 && darv[2] > 0.0)
+                        dst.dataAspectZ = darv[2];
                     const bool limAuto = asciiEqualNoCase(scene.getProperty(axId, "XLimMode", mr).toString(), "auto")
                         && asciiEqualNoCase(scene.getProperty(axId, "YLimMode", mr).toString(), "auto")
                         && !asciiEqualNoCase(scene.getProperty(axId, "XLimitMethod", mr).toString(), "tight")
@@ -317,6 +319,16 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
             if (keel::is_finite(ang)) dst.yTickRotation = ang;
         }
 
+        if (scene.hasProperty(axId, "Clipping"))
+            dst.clippingOn = !asciiEqualNoCase(scene.getProperty(axId, "Clipping", mr).toString(), "off");
+        if (scene.hasProperty(axId, "Projection"))
+            dst.perspective = asciiEqualNoCase(scene.getProperty(axId, "Projection", mr).toString(), "perspective");
+        if (scene.hasProperty(axId, "CameraViewAngle")) {
+            const keel::f64 va = scene.getProperty(axId, "CameraViewAngle", mr).toScalar();
+            if (keel::is_finite(va) && va > 0.0 && va < 180.0)
+                dst.camViewAngle = va;
+        }
+
         if (scene.hasProperty(axId, "View")) {
             const Value vv = scene.getProperty(axId, "View", mr);
             if (vv.isNumeric() && vv.numel() >= 2) {
@@ -325,6 +337,27 @@ void projectOneAxes(const GraphicsScene &scene, NodeId axId, keel::f64 figHeight
                 dst.viewAz = vvv[0];
                 dst.viewEl = vvv[1];
             }
+        }
+        const bool manualCamPos = scene.hasProperty(axId, "CameraPositionMode")
+                                  && asciiEqualNoCase(scene.getProperty(axId, "CameraPositionMode", mr).toString(), "manual");
+        const bool manualCamTgt = scene.hasProperty(axId, "CameraTargetMode")
+                                  && asciiEqualNoCase(scene.getProperty(axId, "CameraTargetMode", mr).toString(), "manual");
+        const bool manualCamUp = scene.hasProperty(axId, "CameraUpVectorMode")
+                                 && asciiEqualNoCase(scene.getProperty(axId, "CameraUpVectorMode", mr).toString(), "manual");
+        if (manualCamPos || manualCamTgt || manualCamUp) {
+            dst.hasExplicitCamera = true;
+            auto readVec3 = [&](keel::StringRef prop, keel::f64 outV[3]) {
+                if (!scene.hasProperty(axId, prop)) return;
+                const Value v = scene.getProperty(axId, prop, mr);
+                if (v.isNumeric() && v.numel() >= 3) {
+                    keel::ArenaTemp scratch = keel::get_scratch(mr);
+                    const auto dv = coerce::viewDouble(v, scratch);
+                    outV[0] = dv[0]; outV[1] = dv[1]; outV[2] = dv[2];
+                }
+            };
+            readVec3("CameraPosition", dst.camPos);
+            readVec3("CameraTarget", dst.camTarget);
+            readVec3("CameraUpVector", dst.camUp);
         }
         projectColormap(scene, axId, dst, mr);
     }
@@ -449,12 +482,23 @@ void projectFigureAnnotation(const GraphicsScene &scene, NodeId cid,
         const Value fa = scene.getProperty(cid, "FontAngle", mr);
         an.fontItalic = fa.isText() && asciiEqualNoCase(fa.toString(), "italic");
     }
+    if (scene.hasProperty(cid, "LineWidth")) {
+        const keel::f64 lw = scene.getProperty(cid, "LineWidth", mr).toScalar();
+        if (keel::is_finite(lw) && lw > 0.0)
+            an.lineWidth = lw;
+    }
     if (scene.hasProperty(cid, "EdgeColor")) {
         const Value ec = scene.getProperty(cid, "EdgeColor", mr);
         if (ec.isText() && asciiEqualNoCase(ec.toString(), "none"))
             an.hasEdge = false;
         else
             an.hasEdge = detail::extractRgb(ec, an.color);
+    }
+    if ((an.type == "line" || an.type == "arrow" || an.type == "textarrow")
+        && scene.hasProperty(cid, "Color")) {
+        RenderRgb lcol;
+        if (detail::extractRgb(scene.getProperty(cid, "Color", mr), lcol))
+            an.color = lcol;
     }
     if (scene.hasProperty(cid, "BackgroundColor"))
         an.hasFaceColor = detail::extractRgb(scene.getProperty(cid, "BackgroundColor", mr), an.faceColor);

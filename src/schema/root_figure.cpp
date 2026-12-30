@@ -55,6 +55,7 @@ const ClassSchema &histogram2Schema() noexcept;
 const ClassSchema &heatmapChartSchema() noexcept;
 const ClassSchema &rectangleSchema() noexcept;
 const ClassSchema &groupSchema() noexcept;
+const ClassSchema &hgTransformSchema() noexcept;
 const ClassSchema &functionLineSchema() noexcept;
 const ClassSchema &parameterizedFunctionLineSchema() noexcept;
 Value factoryDefaultPhase3(ClassId cls, keel::StringRef prop, keel::Allocator *mr);
@@ -384,6 +385,7 @@ const ClassSchema &schemaFor(ClassId id) noexcept
     case ClassId::HeatmapChart:     return heatmapChartSchema();
     case ClassId::Rectangle:        return rectangleSchema();
     case ClassId::Group:            return groupSchema();
+    case ClassId::HgTransform:      return hgTransformSchema();
     case ClassId::FunctionLine:     return functionLineSchema();
     case ClassId::ParameterizedFunctionLine: return parameterizedFunctionLineSchema();
     case ClassId::UiGridLayout:     return uiGridLayoutSchema();
@@ -462,6 +464,7 @@ inline constexpr ClassId kRegisteredSchemaIds[] = {
     ClassId::HeatmapChart,
     ClassId::Rectangle,
     ClassId::Group,
+    ClassId::HgTransform,
     ClassId::FunctionLine,
     ClassId::ParameterizedFunctionLine,
     ClassId::UiGridLayout,

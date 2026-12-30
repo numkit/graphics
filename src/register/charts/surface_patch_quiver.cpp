@@ -18,9 +18,14 @@ void surfaceCore(keel::ArrayRef<Value> args, keel::usize nargout,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    NodeId explicitParent = kInvalidNodeId;
+    const NodeId leadingAx = resolvePlotTargetAxes(scene, args, idx, &explicitParent);
     const bool is3DSurf = !isPcolor;
     const NodeId axId = scene.prepareAxesForPlot(leadingAx, clearOnReplace, is3DSurf);
+    const NodeId createParent = (explicitParent != kInvalidNodeId
+                                 && (scene.classOf(explicitParent) == ClassId::Group
+                                     || scene.classOf(explicitParent) == ClassId::HgTransform))
+                                    ? explicitParent : axId;
 
     keel::Array<const Value *> nums(mr);
     while (idx < args.size() && args[idx].isNumeric()) {
@@ -50,7 +55,7 @@ void surfaceCore(keel::ArrayRef<Value> args, keel::usize nargout,
         zd = Value::matrix(zd.dims().rows(), zd.dims().cols(), ValueType::DOUBLE, mr);
     }
 
-    const NodeId sid = scene.createChartNode(ClassId::Surface, axId, false);
+    const NodeId sid = scene.createChartNode(ClassId::Surface, createParent, false);
     if (scene.hasNode(sid)) {
         if (!xd.isEmpty()) scene.seedProperty(sid, "XData", xd, mr);
         if (!yd.isEmpty()) scene.seedProperty(sid, "YData", yd, mr);
@@ -156,10 +161,15 @@ void patchCore(keel::ArrayRef<Value> args, keel::usize nargout,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    NodeId explicitParent = kInvalidNodeId;
+    const NodeId leadingAx = resolvePlotTargetAxes(scene, args, idx, &explicitParent);
     const NodeId axId = scene.prepareAxesForPlot(leadingAx, clearOnReplace, is3D);
+    const NodeId createParent = (explicitParent != kInvalidNodeId
+                                 && (scene.classOf(explicitParent) == ClassId::Group
+                                     || scene.classOf(explicitParent) == ClassId::HgTransform))
+                                    ? explicitParent : axId;
 
-    const NodeId pid = scene.createChartNode(ClassId::Patch, axId, false);
+    const NodeId pid = scene.createChartNode(ClassId::Patch, createParent, false);
     if (idx < args.size() && isPlottableCoord(args[idx])) {
         const Value xd = ensure2DDouble(args[idx++], mr);
         Value yd, zd;

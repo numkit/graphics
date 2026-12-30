@@ -398,6 +398,35 @@ inline constexpr ClassSchema kGroupSchema{
     kGroupProps, sizeof(kGroupProps) / sizeof(kGroupProps[0])
 };
 
+// ── HgTransform (matlab.graphics.primitive.Transform) ───────────────────
+inline constexpr PropertySpec kHgTransformProps[] = {
+    {"Matrix", PropKind::DoubleMatrix, PropFlag::AffectsLimits, nullptr, nullptr, 0, 4},
+    {"Children", PropKind::HandleArray, PropFlag::PreserveOnReset, nullptr, nullptr, 0, 0},
+    {"Parent", PropKind::Handle, PropFlag::PreserveOnReset, nullptr, nullptr, 0, 0},
+    {"Visible", PropKind::OnOff, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"HandleVisibility", PropKind::Enum, PropFlag::None, nullptr, detail::kP3Enum_5, detail::schemaArrayLen(detail::kP3Enum_5), 0},
+    {"ButtonDownFcn", PropKind::Callback, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"ContextMenu", PropKind::Handle, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"BusyAction", PropKind::Enum, PropFlag::None, nullptr, detail::kP3Enum_6, detail::schemaArrayLen(detail::kP3Enum_6), 0},
+    {"BeingDeleted", PropKind::OnOff, PropFlag::ReadOnly, nullptr, nullptr, 0, 0},
+    {"Interruptible", PropKind::OnOff, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"CreateFcn", PropKind::Callback, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"DeleteFcn", PropKind::Callback, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"Type", PropKind::String, PropFlag::ReadOnly, nullptr, nullptr, 0, 0},
+    {"Tag", PropKind::String, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"UserData", PropKind::Any, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"Selected", PropKind::OnOff, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"SelectionHighlight", PropKind::OnOff, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"HitTest", PropKind::OnOff, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"PickableParts", PropKind::Enum, PropFlag::None, nullptr, detail::kP3Enum_7, detail::schemaArrayLen(detail::kP3Enum_7), 0},
+    {"DisplayName", PropKind::String, PropFlag::None, nullptr, nullptr, 0, 0},
+    {"Annotation", PropKind::Any, PropFlag::ReadOnly, nullptr, nullptr, 0, 0},
+};
+inline constexpr ClassSchema kHgTransformSchema{
+    ClassId::HgTransform, "matlab.graphics.primitive.Transform", "hgtransform", "HgTransform",
+    kHgTransformProps, sizeof(kHgTransformProps) / sizeof(kHgTransformProps[0])
+};
+
 
 } // anonymous namespace
 
@@ -410,6 +439,7 @@ const ClassSchema &histogram2Schema() noexcept { return kHistogram2Schema; }
 const ClassSchema &heatmapChartSchema() noexcept { return kHeatmapChartSchema; }
 const ClassSchema &rectangleSchema() noexcept { return kRectangleSchema; }
 const ClassSchema &groupSchema() noexcept { return kGroupSchema; }
+const ClassSchema &hgTransformSchema() noexcept { return kHgTransformSchema; }
 
 Value factoryDefaultChartsStats(ClassId cls, keel::StringRef prop, keel::Allocator *mr)
 {
@@ -624,12 +654,19 @@ Value factoryDefaultChartsStats(ClassId cls, keel::StringRef prop, keel::Allocat
             return Value::fromString("", mr);
         return Value::matrix(0, 0, ValueType::DOUBLE, mr);
     case ClassId::Group:
+    case ClassId::HgTransform:
+        if (cls == ClassId::HgTransform && prop == "Matrix") {
+            Value eye = Value::matrix(4, 4, ValueType::DOUBLE, mr);
+            keel::f64 *d = eye.dataMut<keel::f64>();
+            d[0] = 1.0; d[5] = 1.0; d[10] = 1.0; d[15] = 1.0;
+            return eye;
+        }
         if (prop == "Visible" || prop == "HandleVisibility" || prop == "SelectionHighlight"
             || prop == "HitTest" || prop == "Interruptible") return Value::fromString("on", mr);
         if (prop == "Selected" || prop == "BeingDeleted") return Value::fromString("off", mr);
         if (prop == "PickableParts") return Value::fromString("visible", mr);
         if (prop == "BusyAction") return Value::fromString("queue", mr);
-        if (prop == "Type") return Value::fromString("hggroup", mr);
+        if (prop == "Type") return Value::fromString(cls == ClassId::HgTransform ? "hgtransform" : "hggroup", mr);
         if (prop == "Tag" || prop == "DisplayName" || prop == "ButtonDownFcn"
             || prop == "CreateFcn" || prop == "DeleteFcn") return Value::fromString("", mr);
         return Value::matrix(0, 0, ValueType::DOUBLE, mr);

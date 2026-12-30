@@ -465,18 +465,39 @@ void scene_clf(keel::ArrayRef<Value> args, keel::usize nargout,
     outs[0] = (nargout >= 1) ? scene.makeHandleValue(targetFig, mr) : Value();
 }
 
+void closeOneFigureWithHook(Engine &eng, GraphicsScene &scene, NodeId fid, bool force, keel::Allocator *mr)
+{
+    if (!scene.hasNode(fid))
+        return;
+    if (!force && scene.classOf(fid) == ClassId::Figure) {
+        const Value crf = scene.getProperty(fid, "CloseRequestFcn", mr);
+        if (!crf.isEmpty() && !(crf.isText() && (crf.toString().empty() || asciiEqualNoCase(crf.toString(), "closereq")))) {
+            invokeSceneCallback(eng, fid, "Close", crf);
+            return;
+        }
+    }
+    scene.closeFigure(fid, force);
+}
+
 void scene_close(keel::ArrayRef<Value> args, keel::usize nargout,
                  keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    auto &scene = numkit::gfx::scene(coreEngine(ctx));
+    auto &eng = coreEngine(ctx);
+    auto &scene = numkit::gfx::scene(eng);
     auto *mr = ctx.engine->allocator();
 
     if (args.empty()) {
         const NodeId cur = scene.currentFigureId();
         if (cur != kInvalidNodeId)
-            scene.closeFigure(cur, false);
+            closeOneFigureWithHook(eng, scene, cur, false, mr);
         outs[0] = (nargout >= 1) ? Value::scalar(1.0, mr) : Value();
         return;
+    }
+
+    bool forceOpt = false;
+    for (keel::usize i = 1; i < args.size(); ++i) {
+        if (args[i].isText() && asciiEqualNoCase(args[i].toString(), "force"))
+            forceOpt = true;
     }
 
     if (args[0].isText()) {
@@ -490,7 +511,16 @@ void scene_close(keel::ArrayRef<Value> args, keel::usize nargout,
                 if (asciiEqualNoCase(opt, "hidden")) hidden = true;
                 if (asciiEqualNoCase(opt, "force"))  force = true;
             }
-            scene.closeAllFigures(hidden, force);
+            if (force) {
+                scene.closeAllFigures(hidden, true);
+            } else {
+                auto figs = scene.allChildren(kRootNodeId, mr);
+                for (NodeId fid : figs) {
+                    if (scene.classOf(fid) != ClassId::Figure) continue;
+                    if (!hidden && !scene.isHandleVisible(fid)) continue;
+                    closeOneFigureWithHook(eng, scene, fid, false, mr);
+                }
+            }
             outs[0] = (nargout >= 1) ? Value::scalar(1.0, mr) : Value();
             return;
         }
@@ -498,7 +528,7 @@ void scene_close(keel::ArrayRef<Value> args, keel::usize nargout,
         for (NodeId fid : figs) {
             const Value nv = scene.getProperty(fid, "Name", mr);
             if (nv.toString() == tok)
-                scene.closeFigure(fid, false);
+                closeOneFigureWithHook(eng, scene, fid, forceOpt, mr);
         }
         outs[0] = (nargout >= 1) ? Value::scalar(1.0, mr) : Value();
         return;
@@ -513,7 +543,7 @@ void scene_close(keel::ArrayRef<Value> args, keel::usize nargout,
             if (!scene.hasNode(id))
                 throw Error("Invalid or deleted object.", 0, 0, "close", "", "numkit:graphics:InvalidHandle");
             if (scene.classOf(id) == ClassId::Figure)
-                scene.closeFigure(id, false);
+                closeOneFigureWithHook(eng, scene, id, forceOpt, mr);
             else if (scene.classOf(id) == ClassId::UiProgressDialog)
                 scene.deleteNode(id);
         }
@@ -528,7 +558,7 @@ void scene_close(keel::ArrayRef<Value> args, keel::usize nargout,
             const keel::i32 num = keel::as<keel::i32>(nums[k]);
             const NodeId fid = scene.findFigureByNumber(num);
             if (fid != kInvalidNodeId)
-                scene.closeFigure(fid, false);
+                closeOneFigureWithHook(eng, scene, fid, forceOpt, mr);
         }
     }
     outs[0] = (nargout >= 1) ? Value::scalar(1.0, mr) : Value();
@@ -675,6 +705,7 @@ void registerSceneGraphics(Engine &engine)
     registerOneSceneClass(engine, ClassId::HeatmapChart);
     registerOneSceneClass(engine, ClassId::Rectangle);
     registerOneSceneClass(engine, ClassId::Group);
+    registerOneSceneClass(engine, ClassId::HgTransform);
     registerOneSceneClass(engine, ClassId::FunctionLine);
     registerOneSceneClass(engine, ClassId::ParameterizedFunctionLine);
     registerOneSceneClass(engine, ClassId::UiGridLayout);

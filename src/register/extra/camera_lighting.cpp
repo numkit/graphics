@@ -202,7 +202,7 @@ void scene_ytickangle(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef
 { tickAngleCore("YTickLabelRotation", a, no, o, c); }
 
 void camPropCore(keel::StringRef prop, keel::StringRef modeProp, keel::ArrayRef<Value> args,
-                 keel::usize, keel::MutArrayRef<Value> outs, CallContext &ctx)
+                 keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
@@ -226,7 +226,7 @@ void camPropCore(keel::StringRef prop, keel::StringRef modeProp, keel::ArrayRef<
     } else {
         scene.setProperty(axId, prop, args[idx], mr);
     }
-    outs[0] = Value();
+    outs[0] = (nargout >= 1) ? scene.getProperty(axId, prop, mr) : Value();
 }
 
 void scene_campos(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
@@ -238,7 +238,7 @@ void scene_camup(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Valu
 void scene_camva(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
 { camPropCore("CameraViewAngle", "CameraViewAngleMode", a, no, o, c); }
 void scene_camproj(keel::ArrayRef<Value> a, keel::usize no, keel::MutArrayRef<Value> o, CallContext &c)
-{ camPropCore("Projection", nullptr, a, no, o, c); }
+{ camPropCore("Projection", keel::StringRef{}, a, no, o, c); }
 
 void scene_lighting(keel::ArrayRef<Value> args, keel::usize,
                     keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -424,6 +424,7 @@ constexpr SceneBuiltinEntry kEntries[] = {
 void registerExtraCameraLighting(Engine &engine)
 {
     registerSceneEntries(engine, kEntries);
+    registerExtraTransformMesh(engine);
 }
 
 } // namespace numkit::gfx::detail

@@ -52,6 +52,7 @@ enum class ClassId : keel::u8 {
     HeatmapChart,
     Rectangle,
     Group,
+    HgTransform,
     FunctionLine,
     ParameterizedFunctionLine,
     // Phase 4: Modern UI (App Designer / uifigure)

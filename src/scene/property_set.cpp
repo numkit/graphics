@@ -630,17 +630,20 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
                 syncPatchVerticesAndData(id, prop, res);
             }
         }
+        const NodeId axAnc = impl_->enclosingAxesOf(n->parentId);
         if ((spec->flags & PropFlag::AffectsLimits) != 0u || prop == "Visible" || prop == "BaseValue") {
-            if (GraphicsNode *par = impl_->findNode(n->parentId)) {
+            if (GraphicsNode *par = impl_->findNode(axAnc)) {
                 par->boundsValid = false;
                 par->boundsCValid = false;
                 par->boundsScannedCount = 0;
             }
-            recomputeAxesAutoLimits(n->parentId, res);
+            if (axAnc != kInvalidNodeId)
+                recomputeAxesAutoLimits(axAnc, res);
         }
-        if (prop == "DisplayName" || prop == "HandleVisibility" || prop == "Visible") {
-            impl_->refreshAutoLegendString(n->parentId, res);
-            impl_->adjustAxesPositionForDecorations(n->parentId, res);
+        if (axAnc != kInvalidNodeId
+            && (prop == "DisplayName" || prop == "HandleVisibility" || prop == "Visible")) {
+            impl_->refreshAutoLegendString(axAnc, res);
+            impl_->adjustAxesPositionForDecorations(axAnc, res);
         }
     }
 

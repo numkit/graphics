@@ -7,6 +7,7 @@
 
 #include <keel/array.h>
 #include <keel/core.h>
+#include <keel/function.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/smart_ptr.h>
@@ -196,13 +197,13 @@ public:
     void recomputeBarEndPoints(NodeId axId, keel::Allocator *mr = nullptr);
     void recomputeHistogramBins(NodeId histId, keel::Allocator *mr = nullptr);
     void syncPatchVerticesAndData(NodeId patchId, keel::StringRef changedProp, keel::Allocator *mr = nullptr);
-    void animatedLineAddPoints(NodeId alId, const Value &x, const Value &y,
-                               const Value *z = nullptr, keel::Allocator *mr = nullptr);
+    void animatedLineAddPoints(NodeId alId, const Value &x, const Value &y, const Value *z = nullptr, keel::Allocator *mr = nullptr);
     void animatedLineClearPoints(NodeId alId);
-    void animatedLineGetPoints(NodeId alId, Value &xOut, Value &yOut, Value &zOut,
-                               bool wantZ, keel::Allocator *mr = nullptr) const;
+    void animatedLineGetPoints(NodeId alId, Value &xOut, Value &yOut, Value &zOut, bool wantZ, keel::Allocator *mr = nullptr) const;
 
     // ── Generic tree operations & hierarchy queries ─────────────────────
+    using NodeDeleteHookFn = keel::Function<void(NodeId id, const Value &deleteFcn)>;
+    void setNodeDeleteHook(NodeDeleteHookFn hook);
     void deleteNode(NodeId id, bool force = false);
     void resetNode(NodeId id);
     void reparentNode(NodeId id, NodeId newParentId);
@@ -228,8 +229,7 @@ public:
     bool hasProperty(NodeId id, keel::StringRef rawProp) const noexcept;
     keel::f64 fontContainerHeightPt(NodeId id, keel::Allocator *mr = nullptr) const;
     keel::f64 fontSizeInPoints(NodeId id, keel::Allocator *mr = nullptr) const;
-    static keel::f64 convertFontSizeUnits(keel::f64 val, keel::StringRef fromUnits,
-                                          keel::StringRef toUnits, keel::f64 containerHeightPt) noexcept;
+    static keel::f64 convertFontSizeUnits(keel::f64 val, keel::StringRef fromUnits, keel::StringRef toUnits, keel::f64 containerHeightPt) noexcept;
 
     [[nodiscard]] Value makeHandleValue(NodeId id, keel::Allocator *mr = nullptr) const;
     [[nodiscard]] Value makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocator *mr = nullptr) const;

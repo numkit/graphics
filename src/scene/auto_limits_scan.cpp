@@ -179,6 +179,7 @@ bool GraphicsScene::Impl::scanAxesDataBounds(NodeId axId, GraphicsNode &ax,
     bool hasNonContourChart = false;
     bool hasStem = false;
     bool hasNonStemChart = false;
+    bool hasGroupOrTransform = false;
     const bool hasDualY = (ax.yAxisRightId != kInvalidNodeId);
     const char activeYSide = ax.yyRightActive ? 'Y' : '\0';
     const bool xIsLog = asciiEqualNoCase(owner.getProperty(axId, "XScale", res).toString(), "log");
@@ -189,6 +190,8 @@ bool GraphicsScene::Impl::scanAxesDataBounds(NodeId axId, GraphicsNode &ax,
             continue;
         if (asciiEqualNoCase(owner.getProperty(cid, "Visible", res).toString(), "off"))
             continue;
+        if (ch->classId == ClassId::Group || ch->classId == ClassId::HgTransform)
+            hasGroupOrTransform = true;
         if (ch->classId == ClassId::Bar || ch->classId == ClassId::Area)
             hasAnyBarOrArea = true;
         if (ch->classId == ClassId::Histogram) hasHistogram = true;
@@ -203,7 +206,7 @@ bool GraphicsScene::Impl::scanAxesDataBounds(NodeId axId, GraphicsNode &ax,
 
     // Cartesian Axes (incremental scan when new children are appended under hold-on)
     const bool needC = asciiEqualNoCase(owner.getProperty(axId, "CLimMode", res).toString(), "auto");
-    const bool incremental = !hasAnyBarOrArea && !hasDualY && !xIsLog && !yIsLog
+    const bool incremental = !hasGroupOrTransform && !hasAnyBarOrArea && !hasDualY && !xIsLog && !yIsLog
                              && ax.boundsValid && ax.children.size() >= ax.boundsScannedCount
                              && (!needC || ax.boundsCValid);
     keel::f64 xmin = incremental ? ax.boundsXMin : 0.0;
@@ -258,15 +261,109 @@ bool GraphicsScene::Impl::scanAxesDataBounds(NodeId axId, GraphicsNode &ax,
         }
         hasNonBarChart = true;
 
-        if (ch->classId == ClassId::Group) {
-            for (NodeId gcid : ch->children) {
-                const GraphicsNode *gc = findNode(gcid);
-                if (!gc) continue;
+        if (ch->classId == ClassId::Group || ch->classId == ClassId::HgTransform) {
+            auto accPt = [&](keel::f64 x, keel::f64 y, keel::f64 z, bool hasZ) noexcept {
+                if (keel::is_finite(x)) { if (!anyX) { xmin = xmax = x; anyX = true; } else { xmin = keel::min(xmin, x); xmax = keel::max(xmax, x); } }
+                if (keel::is_finite(y)) { if (!anyY) { ymin = ymax = y; anyY = true; } else { ymin = keel::min(ymin, y); ymax = keel::max(ymax, y); } }
+                if (hasZ && keel::is_finite(z)) { if (!anyZ) { zmin = zmax = z; anyZ = true; } else { zmin = keel::min(zmin, z); zmax = keel::max(zmax, z); } }
+            };
+            auto mulMat4 = [](const keel::f64 A[16], const keel::f64 B[16], keel::f64 C[16]) noexcept {
+                for (keel::usize col = 0; col < 4; ++col) {
+                    for (keel::usize row = 0; row < 4; ++row) {
+                        C[row + col * 4] = A[row + 0] * B[0 + col * 4] + A[row + 4] * B[1 + col * 4]
+                                         + A[row + 8] * B[2 + col * 4] + A[row + 12] * B[3 + col * 4];
+                    }
+                }
+            };
+            auto scanSub = [&](auto &self, NodeId gid, const keel::f64 curM[16], bool isIdent) -> void {
+                const GraphicsNode *gn = findNode(gid);
+                if (!gn || asciiEqualNoCase(owner.getProperty(gid, "Visible", res).toString(), "off"))
+                    return;
+                keel::f64 nextM[16];
+                for (keel::usize k = 0; k < 16; ++k) nextM[k] = curM[k];
+                bool nextIdent = isIdent;
+                if (gn->classId == ClassId::HgTransform) {
+                    if (const Value *mv = gn->props.get("Matrix"); mv && mv->isNumeric() && mv->numel() == 16) {
+                        keel::ArenaTemp scratch = keel::get_scratch(res);
+                        const keel::ArrayRef<keel::f64> md = coerce::viewDouble(*mv, scratch);
+                        mulMat4(curM, md.data(), nextM);
+                        nextIdent = false;
+                    }
+                }
+                if (gn->classId == ClassId::Group || gn->classId == ClassId::HgTransform) {
+                    for (NodeId subId : gn->children)
+                        self(self, subId, nextM, nextIdent);
+                    return;
+                }
                 hasNonImage = true;
-                if (const Value *xd = gc->props.get("XData")) scanNumericBounds(*xd, xmin, xmax, anyX);
-                if (const Value *yd = gc->props.get("YData")) scanNumericBounds(*yd, ymin, ymax, anyY);
-                if (const Value *zd = gc->props.get("ZData")) scanNumericBounds(*zd, zmin, zmax, anyZ);
-            }
+                if (nextIdent) {
+                    if (const Value *xd = gn->props.get("XData")) scanNumericBounds(*xd, xmin, xmax, anyX);
+                    if (const Value *yd = gn->props.get("YData")) scanNumericBounds(*yd, ymin, ymax, anyY);
+                    if (const Value *zd = gn->props.get("ZData")) scanNumericBounds(*zd, zmin, zmax, anyZ);
+                } else {
+                    auto xform = [&](keel::f64 vx, keel::f64 vy, keel::f64 vz, bool hasZ) noexcept {
+                        const keel::f64 tx = nextM[0] * vx + nextM[4] * vy + nextM[8] * vz + nextM[12];
+                        const keel::f64 ty = nextM[1] * vx + nextM[5] * vy + nextM[9] * vz + nextM[13];
+                        const keel::f64 tz = nextM[2] * vx + nextM[6] * vy + nextM[10] * vz + nextM[14];
+                        accPt(tx, ty, tz, hasZ || keel::abs(tz) > 1e-12);
+                    };
+                    if (gn->classId == ClassId::Patch) {
+                        if (const Value *verts = gn->props.get("Vertices");
+                            verts && verts->isNumeric() && verts->dims().rows() > 0 && verts->dims().cols() >= 2) {
+                            const keel::usize nv = verts->dims().rows();
+                            const bool hz = verts->dims().cols() >= 3;
+                            keel::ArenaTemp scratch = keel::get_scratch(res);
+                            const auto vd = coerce::viewDouble(*verts, scratch);
+                            for (keel::usize r = 0; r < nv; ++r)
+                                xform(vd[r], vd[r + nv], hz ? vd[r + 2 * nv] : 0.0, hz);
+                            return;
+                        }
+                    }
+                    if (gn->classId == ClassId::Surface) {
+                        const Value *zd = gn->props.get("ZData");
+                        if (zd && zd->isNumeric() && !zd->isEmpty()) {
+                            const keel::usize sr = zd->dims().rows(), sc = zd->dims().cols();
+                            const Value *xd = gn->props.get("XData");
+                            const Value *yd = gn->props.get("YData");
+                            keel::ArenaTemp scratch = keel::get_scratch(res);
+                            const auto zv = coerce::viewDouble(*zd, scratch);
+                            const auto xv = (xd && xd->isNumeric() && !xd->isEmpty()) ? coerce::viewDouble(*xd, scratch) : keel::ArrayRef<keel::f64>{};
+                            const auto yv = (yd && yd->isNumeric() && !yd->isEmpty()) ? coerce::viewDouble(*yd, scratch) : keel::ArrayRef<keel::f64>{};
+                            for (keel::usize c = 0; c < sc; ++c) {
+                                for (keel::usize r = 0; r < sr; ++r) {
+                                    const keel::f64 vx = xv.empty() ? keel::as<keel::f64>(c + 1)
+                                        : ((xd->dims().rows() == sr && xd->dims().cols() == sc) ? xv[r + c * sr] : xv[keel::min(c, xv.size() - 1)]);
+                                    const keel::f64 vy = yv.empty() ? keel::as<keel::f64>(r + 1)
+                                        : ((yd->dims().rows() == sr && yd->dims().cols() == sc) ? yv[r + c * sr] : yv[keel::min(r, yv.size() - 1)]);
+                                    xform(vx, vy, zv[r + c * sr], true);
+                                }
+                            }
+                            return;
+                        }
+                    }
+                    const Value *xd = gn->props.get("XData");
+                    const Value *yd = gn->props.get("YData");
+                    const Value *zd = gn->props.get("ZData");
+                    if (xd && yd && xd->isNumeric() && yd->isNumeric()) {
+                        const keel::usize np = keel::min(xd->numel(), yd->numel());
+                        const bool hz = zd && zd->isNumeric() && !zd->isEmpty();
+                        keel::ArenaTemp scratch = keel::get_scratch(res);
+                        const auto xv = coerce::viewDouble(*xd, scratch);
+                        const auto yv = coerce::viewDouble(*yd, scratch);
+                        const auto zv = hz ? coerce::viewDouble(*zd, scratch) : keel::ArrayRef<keel::f64>{};
+                        for (keel::usize k = 0; k < np; ++k)
+                            xform(xv[k], yv[k], (hz && k < zv.size()) ? zv[k] : 0.0, hz);
+                    }
+                }
+                if (needC) {
+                    if (const Value *cd = gn->props.get("CData"); cd && cd->dims().ndim() < 3) {
+                        if (gn->classId == ClassId::Surface || gn->classId == ClassId::Contour)
+                            scanNumericBounds(*cd, cmin, cmax, anyC);
+                    }
+                }
+            };
+            static constexpr keel::f64 kEye[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+            scanSub(scanSub, cid, kEye, true);
             continue;
         }
         if (ch->classId == ClassId::Histogram) {
@@ -433,7 +530,7 @@ bool GraphicsScene::Impl::scanAxesDataBounds(NodeId axId, GraphicsNode &ax,
             }
         }
         if (needC) {
-            if (const Value *cd = ch->props.get("CData")) {
+            if (const Value *cd = ch->props.get("CData"); cd && cd->dims().ndim() < 3) {
                 if (ch->classId == ClassId::Surface || ch->classId == ClassId::Contour
                     || (ch->classId == ClassId::Scatter && cd->numel() != 3)) {
                     scanNumericBounds(*cd, cmin, cmax, anyC);

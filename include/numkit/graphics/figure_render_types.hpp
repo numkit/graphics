@@ -147,6 +147,12 @@ struct RenderDataset {
     bool contourFilled = false;
     bool quiverAutoScale = true;
     keel::f64 quiverAutoScaleFactor = 0.9;
+    bool faceLightingNone = false;
+    bool faceLightingGouraud = false;
+    keel::f64 ambientStrength = 0.3;
+    keel::f64 diffuseStrength = 0.6;
+    keel::f64 specularStrength = 0.9;
+    keel::f64 specularExponent = 10.0;
 
     // Text annotation properties (kind == RenderChartKind::Text)
     keel::f64 fontSize = 10.0;

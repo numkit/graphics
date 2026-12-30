@@ -220,7 +220,7 @@ bool resolveTargetFigure(Engine &engine, const Value &v, ExportArgs &out)
         }
         return false;
     }
-    if (v.isScalar()) {
+    if (v.isNumeric() && v.isScalar()) {
         const keel::i32 num = keel::as<keel::i32>(v.toScalar());
         const gfx::NodeId figId = scene.findFigureByNumber(num);
         if (figId != gfx::kInvalidNodeId
@@ -244,7 +244,7 @@ ExportArgs parseExportArgs(Engine &engine, keel::ArrayRef<Value> args,
     bool havePath = false, haveTarget = false;
     for (keel::usize i = 0; i < args.size(); ++i) {
         const Value &a = args[i];
-        if (a.isObject() || (a.isScalar() && !a.isChar())) {
+        if (a.isObject() || (a.isNumeric() && a.isScalar())) {
             if (!haveTarget) {
                 if (!resolveTargetFigure(engine, a, out))
                     throw numkit::Error(keel::format(
@@ -295,7 +295,7 @@ ExportArgs parseExportArgs(Engine &engine, keel::ArrayRef<Value> args,
                         out.hasCropPadPts = false;
                         out.cropPadPx = 2;
                     }
-                } else if (pv.isScalar()) {
+                } else if (pv.isNumeric() && pv.isScalar()) {
                     const keel::f64 pts = pv.toScalar();
                     if (keel::is_finite(pts) && pts >= 0.0) {
                         out.cropToContent = true;
@@ -591,7 +591,7 @@ void export_shading(keel::ArrayRef<Value> args, keel::usize,
         stack.pop_back();
         if (!sc.hasNode(cid)) continue;
         const gfx::ClassId cls = sc.classOf(cid);
-        if (cls == gfx::ClassId::Group) {
+        if (cls == gfx::ClassId::Group || cls == gfx::ClassId::HgTransform) {
             const keel::ArrayRef<gfx::NodeId> subKids = sc.childIds(cid);
             for (keel::usize j = 0; j < subKids.size(); ++j)
                 stack.push_back(subKids[j]);

@@ -26,6 +26,11 @@ keel::f64 bridgeFontSizeInPoints(const GraphicsScene &scene, NodeId id,
 void projectFontStyle(const GraphicsScene &scene, NodeId id,
                       keel::f64 containerHeightPt, RenderFontStyle &dst,
                       keel::Allocator *mr);
+void projectDatasetStyle(const GraphicsScene &scene, NodeId cid,
+                         RenderDataset &ds, keel::Allocator *mr);
+bool tryProject3dOrGroupChild(const GraphicsScene &scene, NodeId cid,
+                              keel::f64 axHeightPt, RenderAxes &dst,
+                              keel::Allocator *mr);
 void projectDatasetList(const GraphicsScene &scene, NodeId axId,
                         keel::f64 axHeightPt, RenderAxes &dst,
                         keel::Allocator *mr);

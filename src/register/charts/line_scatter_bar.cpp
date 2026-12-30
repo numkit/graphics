@@ -19,10 +19,15 @@ void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
     auto *mr = ctx.engine->allocator();
 
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    NodeId explicitParent = kInvalidNodeId;
+    const NodeId leadingAx = resolvePlotTargetAxes(scene, args, idx, &explicitParent);
     const NodeId preAx = (leadingAx != kInvalidNodeId) ? leadingAx : scene.currentAxesId();
     const bool wasHoldOn = (preAx != kInvalidNodeId) && scene.isHoldOn(preAx);
     const NodeId axId = scene.prepareAxesForPlot(leadingAx, clearOnReplace);
+    const NodeId createParent = (explicitParent != kInvalidNodeId
+                                 && (scene.classOf(explicitParent) == ClassId::Group
+                                     || scene.classOf(explicitParent) == ClassId::HgTransform))
+                                    ? explicitParent : axId;
 
     const ClassSchema &lineSchema = schemaFor(ClassId::Line);
     keel::Array<NodeId> created(mr);
@@ -62,7 +67,7 @@ void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
         auto addOneLine = [&](const Value &xv, const Value &yv) {
             if (xv.isEmpty() || yv.isEmpty())
                 return;
-            const NodeId lid = scene.createChartNode(ClassId::Line, axId, true);
+            const NodeId lid = scene.createChartNode(ClassId::Line, createParent, true);
             if (scene.hasNode(lid)) {
                 scene.seedProperty(lid, "XData", xv, mr);
                 scene.seedProperty(lid, "YData", yv, mr);
@@ -147,7 +152,7 @@ void plotCore(keel::ArrayRef<Value> args, keel::usize nargout,
 
     if (created.empty() && !clearOnReplace) {
         // Low-level line('XData', ..., 'YData', ...) form
-        const NodeId lid = scene.createChartNode(ClassId::Line, axId, true);
+        const NodeId lid = scene.createChartNode(ClassId::Line, createParent, true);
         if (scene.hasNode(lid)) {
             Value def = Value::matrix(1, 2, ValueType::DOUBLE, mr);
             def.dataMut<keel::f64>()[0] = 0.0; def.dataMut<keel::f64>()[1] = 1.0;
@@ -184,12 +189,17 @@ void scene_line(keel::ArrayRef<Value> args, keel::usize nargout,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    NodeId explicitParent = kInvalidNodeId;
+    const NodeId leadingAx = resolvePlotTargetAxes(scene, args, idx, &explicitParent);
     const NodeId axId = scene.prepareAxesForPlot(leadingAx, false);
+    const NodeId createParent = (explicitParent != kInvalidNodeId
+                                 && (scene.classOf(explicitParent) == ClassId::Group
+                                     || scene.classOf(explicitParent) == ClassId::HgTransform))
+                                    ? explicitParent : axId;
 
     // Check 3-arg numeric form: line(x, y, z, NV...)
     if (idx + 2 < args.size() && args[idx].isNumeric() && args[idx + 1].isNumeric() && args[idx + 2].isNumeric()) {
-        const NodeId lid = scene.createChartNode(ClassId::Line, axId, true);
+        const NodeId lid = scene.createChartNode(ClassId::Line, createParent, true);
         if (scene.hasNode(lid)) {
             scene.seedProperty(lid, "XData", flattenToRowVec(args[idx], mr), mr);
             scene.seedProperty(lid, "YData", flattenToRowVec(args[idx + 1], mr), mr);
@@ -210,8 +220,13 @@ void scene_plot3(keel::ArrayRef<Value> args, keel::usize nargout,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    NodeId explicitParent = kInvalidNodeId;
+    const NodeId leadingAx = resolvePlotTargetAxes(scene, args, idx, &explicitParent);
     const NodeId axId = scene.prepareAxesForPlot(leadingAx, true, true);
+    const NodeId createParent = (explicitParent != kInvalidNodeId
+                                 && (scene.classOf(explicitParent) == ClassId::Group
+                                     || scene.classOf(explicitParent) == ClassId::HgTransform))
+                                    ? explicitParent : axId;
 
     const ClassSchema &lineSchema = schemaFor(ClassId::Line);
     keel::Array<NodeId> created(mr);
@@ -230,7 +245,7 @@ void scene_plot3(keel::ArrayRef<Value> args, keel::usize nargout,
             }
         }
         auto addOne3D = [&](const Value &xv, const Value &yv, const Value &zv) {
-            const NodeId lid = scene.createChartNode(ClassId::Line, axId, true);
+            const NodeId lid = scene.createChartNode(ClassId::Line, createParent, true);
             if (scene.hasNode(lid)) {
                 scene.seedProperty(lid, "XData", xv, mr);
                 scene.seedProperty(lid, "YData", yv, mr);
@@ -276,7 +291,8 @@ void scatterCore(keel::ArrayRef<Value> args, keel::usize nargout,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    NodeId explicitParent = kInvalidNodeId;
+    const NodeId leadingAx = resolvePlotTargetAxes(scene, args, idx, &explicitParent);
     const NodeId targetCheck = (leadingAx != kInvalidNodeId) ? leadingAx : scene.currentAxesId();
     const bool wasHoldOn = (targetCheck != kInvalidNodeId) && scene.isHoldOn(targetCheck);
     const NodeId axId = scene.prepareAxesForPlot(leadingAx, true, is3D);
@@ -284,8 +300,12 @@ void scatterCore(keel::ArrayRef<Value> args, keel::usize nargout,
         if (scene.classOf(axId) == ClassId::Axes)
             scene.seedProperty(axId, "Box", Value::fromString("off", mr), mr);
     }
+    const NodeId createParent = (explicitParent != kInvalidNodeId
+                                 && (scene.classOf(explicitParent) == ClassId::Group
+                                     || scene.classOf(explicitParent) == ClassId::HgTransform))
+                                    ? explicitParent : axId;
 
-    const NodeId sid = scene.createChartNode(ClassId::Scatter, axId, true);
+    const NodeId sid = scene.createChartNode(ClassId::Scatter, createParent, true);
     if (idx + (is3D ? 2 : 1) < args.size()) {
         if (scene.hasNode(sid)) {
             scene.seedProperty(sid, "XData", flattenToRowVec(args[idx++], mr), mr);

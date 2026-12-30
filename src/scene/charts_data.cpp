@@ -37,6 +37,7 @@ bool GraphicsScene::isChartClass(ClassId cls) noexcept
     case ClassId::Histogram2:
     case ClassId::Rectangle:
     case ClassId::Group:
+    case ClassId::HgTransform:
     case ClassId::FunctionLine:
     case ClassId::ParameterizedFunctionLine:
         return true;
@@ -125,16 +126,18 @@ NodeId GraphicsScene::createChartNode(ClassId cls, NodeId parentId, bool consume
     }
 
     const NodeId id = impl_->allocateNode(cls, actualParent);
-    if (const GraphicsNode *pn = impl_->findNode(actualParent);
+    const NodeId enclosingAx = impl_->enclosingAxesOf(actualParent);
+    if (const GraphicsNode *pn = impl_->findNode(enclosingAx);
         pn && pn->classId == ClassId::Axes && pn->yyRightActive) {
         if (GraphicsNode *n = impl_->findNode(id))
             n->rulerAxis = 'Y';
     }
     if (consumeSeriesColor && cls != ClassId::TextBox && cls != ClassId::Image
         && cls != ClassId::Surface && cls != ClassId::Contour && cls != ClassId::Patch
-        && cls != ClassId::Light && cls != ClassId::HeatmapChart) {
+        && cls != ClassId::Light && cls != ClassId::HeatmapChart
+        && cls != ClassId::Group && cls != ClassId::HgTransform) {
         keel::i32 sIdx = 1;
-        Value rgb = nextSeriesColor(actualParent, sIdx, impl_->mr_);
+        Value rgb = nextSeriesColor(enclosingAx != kInvalidNodeId ? enclosingAx : actualParent, sIdx, impl_->mr_);
         if (GraphicsNode *n = impl_->findNode(id)) {
             if (schemaFor(cls).findExact("SeriesIndex") != nullptr)
                 n->props.put(keel::String::from("SeriesIndex", impl_->mr_), Value::scalar(keel::as<keel::f64>(sIdx), impl_->mr_));

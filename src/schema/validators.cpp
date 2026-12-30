@@ -239,6 +239,22 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
             throw Error("PointerShapeCData must be a 16-by-16 matrix.",
                         0, 0, "set", "", "numkit:graphics:InvalidMatrix");
         }
+        if (keel::StringRef(spec.name) == "Matrix") {
+            if (v.dims().rows() != 4 || v.dims().cols() != 4) {
+                throw Error("Matrix must be a 4-by-4 finite real matrix.",
+                            0, 0, "set", "", "numkit:graphics:InvalidMatrix");
+            }
+            Value out = Value::matrix(4, 4, ValueType::DOUBLE, mr);
+            coerce::copyAsDouble(v, out.dataMut<keel::f64>());
+            const keel::f64 *d = out.data<keel::f64>();
+            for (keel::usize k = 0; k < 16; ++k) {
+                if (!keel::is_finite(d[k])) {
+                    throw Error("Matrix must contain finite values.",
+                                0, 0, "set", "", "numkit:graphics:InvalidMatrix");
+                }
+            }
+            return out;
+        }
         if (v.type() == ValueType::DOUBLE)
             return v;
         const keel::usize r = v.dims().rows();

@@ -19,6 +19,26 @@
 
 namespace numkit::gfx {
 
+NodeId GraphicsScene::Impl::enclosingAxesOf(NodeId id) const noexcept
+{
+    NodeId cur = id;
+    keel::i32 guard = 0;
+    while (cur != kInvalidNodeId && guard++ < 64) {
+        const GraphicsNode *n = findNode(cur);
+        if (!n)
+            return kInvalidNodeId;
+        if (n->classId == ClassId::Axes || n->classId == ClassId::PolarAxes)
+            return cur;
+        cur = n->parentId;
+    }
+    return kInvalidNodeId;
+}
+
+void GraphicsScene::setNodeDeleteHook(NodeDeleteHookFn hook)
+{
+    impl_->deleteHook_ = keel::move(hook);
+}
+
 void GraphicsScene::deleteNode(NodeId id, bool force)
 {
     keel::unused(force);
@@ -29,9 +49,20 @@ void GraphicsScene::deleteNode(NodeId id, bool force)
                     0, 0, "delete", "", "numkit:graphics:CannotDeleteRoot");
     }
     GraphicsNode *n = impl_->findNode(id);
-    if (!n)
-        return; // already deleted — idempotent
+    if (!n || n->beingDeleted)
+        return; // already deleted or mid-teardown — idempotent
     n->beingDeleted = true;
+
+    if (impl_->deleteHook_) {
+        if (const Value *df = n->props.get("DeleteFcn");
+            df && !df->isEmpty() && !(df->isText() && df->toString().empty())) {
+            Value cb = *df;
+            impl_->deleteHook_(id, cb);
+            n = impl_->findNode(id);
+            if (!n || n->deleted)
+                return;
+        }
+    }
 
     // Delete all children first (copy ids because recursive delete mutates n->children).
     keel::Array<NodeId> childCopy = n->children.clone(impl_->mr_);
@@ -46,6 +77,7 @@ void GraphicsScene::deleteNode(NodeId id, bool force)
     const NodeId attachedColorBar = n->colorBarId;
     const NodeId ownerAxesId = n->ownerAxesId;
     const NodeId parentId = n->parentId;
+    const NodeId enclosingAxId = impl_->enclosingAxesOf(parentId);
     const NodeId figId = containingFigure(id);
     const ClassId cls = n->classId;
 
@@ -106,10 +138,15 @@ void GraphicsScene::deleteNode(NodeId id, bool force)
             fn->currentAxesId = kInvalidNodeId;
             impl_->updateCurrentAxesAfterRemoval(figId);
         }
-    } else if (isChartClass(cls) && parentId != kInvalidNodeId) {
-        recomputeAxesAutoLimits(parentId, impl_->mr_);
-        impl_->refreshAutoLegendString(parentId, impl_->mr_);
-        impl_->adjustAxesPositionForDecorations(parentId, impl_->mr_);
+    } else if (isChartClass(cls) && enclosingAxId != kInvalidNodeId) {
+        if (GraphicsNode *axN = impl_->findNode(enclosingAxId)) {
+            axN->boundsValid = false;
+            axN->boundsCValid = false;
+            axN->boundsScannedCount = 0;
+        }
+        recomputeAxesAutoLimits(enclosingAxId, impl_->mr_);
+        impl_->refreshAutoLegendString(enclosingAxId, impl_->mr_);
+        impl_->adjustAxesPositionForDecorations(enclosingAxId, impl_->mr_);
     }
 }
 
@@ -189,9 +226,21 @@ void GraphicsScene::reparentNode(NodeId id, NodeId newParentId)
     const GraphicsNode *newP = impl_->findNode(newParentId);
     if (!newP)
         throw Error("Invalid or deleted Parent object.", 0, 0, "set", "", "numkit:graphics:InvalidParent");
+    {
+        NodeId anc = newParentId;
+        keel::i32 guard = 0;
+        while (anc != kInvalidNodeId && guard++ < 128) {
+            if (anc == id)
+                throw Error("Object cannot be an ancestor of itself.", 0, 0, "set", "", "numkit:graphics:InvalidParent");
+            const GraphicsNode *an = impl_->findNode(anc);
+            anc = an ? an->parentId : kInvalidNodeId;
+        }
+    }
     if ((n->classId == ClassId::Text || n->classId == ClassId::ConstantLine || isChartClass(n->classId))
-        && newP->classId != ClassId::Axes && newP->classId != ClassId::PolarAxes) {
-        throw Error("Parent of chart primitive must be an Axes or PolarAxes.", 0, 0, "set", "", "numkit:graphics:InvalidParent");
+        && newP->classId != ClassId::Axes && newP->classId != ClassId::PolarAxes
+        && newP->classId != ClassId::Group && newP->classId != ClassId::HgTransform) {
+        throw Error("Parent of chart primitive must be an Axes, PolarAxes, Group, or Transform.",
+                    0, 0, "set", "", "numkit:graphics:InvalidParent");
     }
     if (n->classId == ClassId::TextBox && newP->classId != ClassId::Figure) {
         throw Error("Parent of TextBox annotation must be a Figure.", 0, 0, "set", "", "numkit:graphics:InvalidParent");
@@ -200,6 +249,7 @@ void GraphicsScene::reparentNode(NodeId id, NodeId newParentId)
     if (n->parentId == newParentId)
         return;
     const NodeId oldParent = n->parentId;
+    const NodeId oldAx = impl_->enclosingAxesOf(oldParent);
     if (oldParent != kInvalidNodeId) {
         impl_->detachChild(oldParent, id);
         detail::onUiChildDetached(*this, oldParent, id, impl_->mr_);
@@ -210,6 +260,19 @@ void GraphicsScene::reparentNode(NodeId id, NodeId newParentId)
     detail::onUiChildAttached(*this, newParentId, id, impl_->mr_);
     if (GraphicsNode *selfAfter = impl_->findNode(id))
         selfAfter->version = impl_->generation_ + 1;
+    const NodeId newAx = impl_->enclosingAxesOf(newParentId);
+    if (oldAx != kInvalidNodeId) {
+        if (GraphicsNode *oa = impl_->findNode(oldAx)) {
+            oa->boundsValid = false; oa->boundsCValid = false; oa->boundsScannedCount = 0;
+        }
+        recomputeAxesAutoLimits(oldAx, impl_->mr_);
+    }
+    if (newAx != kInvalidNodeId && newAx != oldAx) {
+        if (GraphicsNode *na = impl_->findNode(newAx)) {
+            na->boundsValid = false; na->boundsCValid = false; na->boundsScannedCount = 0;
+        }
+        recomputeAxesAutoLimits(newAx, impl_->mr_);
+    }
     impl_->emitEvent(SceneEventKind::Reparented, id, newParentId);
 }
 

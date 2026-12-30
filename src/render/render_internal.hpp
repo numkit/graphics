@@ -123,6 +123,8 @@ struct Cmd {
 
 inline bool isTopDown2dView(const RenderAxes &ax) noexcept
 {
+    if (ax.hasExplicitCamera)
+        return false;
     const keel::f64 az = keel::fmod(keel::abs(ax.viewAz), 360.0);
     return (az < 1e-3 || az > 360.0 - 1e-3) && keel::abs(keel::abs(ax.viewEl) - 90.0) < 1e-3;
 }
@@ -153,6 +155,22 @@ inline bool is3dDataset(const RenderAxes &ax, const RenderDataset &ds) noexcept
         return true;
     return is3dDataset(ds);
 }
+
+/// Renders 3D front rulers, ticks, and axis labels when `ax.axisVisible` is true.
+void render3dFrontChrome(
+    const RenderAxes &ax,
+    keel::f64 xlo3, keel::f64 xhi3,
+    keel::f64 ylo3, keel::f64 yhi3,
+    keel::f64 zlo3, keel::f64 zhi3,
+    keel::i32 backX, keel::i32 backY, keel::i32 backZ,
+    keel::i32 zCornerX, keel::i32 zCornerY,
+    keel::ArrayRef<keel::f64> tx,
+    keel::ArrayRef<keel::f64> ty,
+    keel::ArrayRef<keel::f64> tz,
+    const keel::Function<void(keel::f64, keel::f64, keel::f64, keel::f64 &, keel::f64 &)> &projPx,
+    keel::f64 uiScale, keel::f64 ptToPx, bool darkSurface,
+    keel::Array<Cmd> &out
+);
 
 char canonicalMarkerGlyph(keel::StringRef k) noexcept;
 

@@ -4,6 +4,7 @@
 
 #include "schema/schema_internal.hpp"
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::gfx {
 
@@ -508,6 +509,11 @@ Value factoryDefaultAxes(ClassId cls, keel::StringRef prop, keel::Allocator *mr)
         if (prop == "SortMethod") return Value::fromString("childorder", mr);
         if (prop == "Clipping") return Value::fromString("on", mr);
         if (prop == "NextPlot") return Value::fromString("replace", mr);
+        if (prop == "Toolbar") {
+            Value tb = structs::create(mr);
+            structs::fieldMut(tb, "Visible") = Value::fromString("on", mr);
+            return tb;
+        }
         if (prop == "Visible") return Value::fromString("on", mr);
         if (prop == "HandleVisibility") return Value::fromString("on", mr);
         if (prop == "NextSeriesIndex") return Value::scalar(1.0, mr);
@@ -641,6 +647,11 @@ Value factoryDefaultAxes(ClassId cls, keel::StringRef prop, keel::Allocator *mr)
         if (prop == "SortMethod") return Value::fromString("childorder", mr);
         if (prop == "Clipping") return Value::fromString("on", mr);
         if (prop == "NextPlot") return Value::fromString("replace", mr);
+        if (prop == "Toolbar") {
+            Value tb = structs::create(mr);
+            structs::fieldMut(tb, "Visible") = Value::fromString("on", mr);
+            return tb;
+        }
         if (prop == "Visible") return Value::fromString("on", mr);
         if (prop == "HandleVisibility") return Value::fromString("on", mr);
         if (prop == "NextSeriesIndex") return Value::scalar(1.0, mr);

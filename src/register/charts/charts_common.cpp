@@ -128,9 +128,7 @@ Value ensure2DDouble(const Value &v, keel::Allocator *mr)
 {
     if (v.type() == ValueType::DOUBLE && !v.isComplex())
         return v;
-    const keel::usize r = v.dims().rows();
-    const keel::usize c = v.dims().cols();
-    Value out = Value::forDimsUninit(Dims(r, c), ValueType::DOUBLE, mr);
+    Value out = Value::forDimsUninit(v.dims(), ValueType::DOUBLE, mr);
     numkit::coerce::copyAsDouble(v, out.dataMut<keel::f64>());
     return out;
 }

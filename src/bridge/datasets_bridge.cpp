@@ -126,6 +126,8 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
     for (keel::usize i = 0; i < kids.size(); ++i) {
         const NodeId cid = kids[i];
         if (!scene.hasNode(cid)) continue;
+        if (tryProject3dOrGroupChild(scene, cid, axHeightPt, dst, mr))
+            continue;
 
         RenderDataset ds;
         ds.visible = !asciiEqualNoCase(scene.getProperty(cid, "Visible", mr).toString(), "off");
@@ -260,100 +262,6 @@ void projectDatasetList(const GraphicsScene &scene, NodeId axId,
                 const keel::f64 bv = scene.getProperty(cid, "BaseValue", mr).toScalar();
                 if (keel::is_finite(bv))
                     ds.baseValue = bv;
-            }
-            break;
-        }
-        case ClassId::Surface: {
-            ds.kind = RenderChartKind::Surface;
-            const Value xv = scene.getProperty(cid, "XData", mr);
-            const Value yv = scene.getProperty(cid, "YData", mr);
-            if (xv.isNumeric() && xv.dims().rows() > 1 && xv.dims().cols() > 1)
-                extractMat2DRowMajor(xv, ds.x, ds.xRows, ds.xCols);
-            else
-                ds.x = extractVec1D(xv);
-            if (yv.isNumeric() && yv.dims().rows() > 1 && yv.dims().cols() > 1)
-                extractMat2DRowMajor(yv, ds.y, ds.yRows, ds.yCols);
-            else
-                ds.y = extractVec1D(yv);
-            extractMat2DRowMajor(scene.getProperty(cid, "ZData", mr), ds.z, ds.zRows, ds.zCols);
-            if (scene.hasProperty(cid, "CData")) {
-                const Value cv = scene.getProperty(cid, "CData", mr);
-                if (cv.isNumeric() && !cv.isEmpty()
-                    && cv.dims().rows() == ds.zRows && cv.dims().cols() == ds.zCols) {
-                    keel::usize cRows = 0, cCols = 0;
-                    extractMat2DRowMajor(cv, ds.cdata, cRows, cCols);
-                    ds.cdataCols = 1;
-                    keel::f64 clo = +keel::kInf, chi = -keel::kInf;
-                    for (keel::f64 v : ds.cdata) {
-                        if (keel::is_finite(v)) {
-                            clo = keel::min(clo, v);
-                            chi = keel::max(chi, v);
-                        }
-                    }
-                    if (keel::is_finite(clo) && keel::is_finite(chi)) {
-                        ds.cmin = clo;
-                        ds.cmax = (chi > clo) ? chi : (clo + 1.0);
-                    }
-                }
-            }
-            break;
-        }
-        case ClassId::Patch: {
-            const Value faces = scene.hasProperty(cid, "Faces") ? scene.getProperty(cid, "Faces", mr) : Value();
-            const Value verts = scene.hasProperty(cid, "Vertices") ? scene.getProperty(cid, "Vertices", mr) : Value();
-            const Value fvcd = scene.hasProperty(cid, "FaceVertexCData") ? scene.getProperty(cid, "FaceVertexCData", mr) : Value();
-            const Value tagV = scene.hasProperty(cid, "Tag") ? scene.getProperty(cid, "Tag", mr) : Value();
-            const bool isWaterfall = tagV.isText() && asciiEqualNoCase(tagV.toString(), "waterfall");
-
-            if (faces.isNumeric() && !faces.isEmpty() && verts.isNumeric() && verts.dims().rows() > 0 && verts.dims().cols() >= 2) {
-                const keel::usize nf = faces.dims().rows();
-                const keel::usize vpf = faces.dims().cols();
-                const keel::usize nv = verts.dims().rows();
-                const bool hasZ = verts.dims().cols() >= 3;
-                const bool hasFvcd = fvcd.isNumeric() && fvcd.dims().rows() == nv && fvcd.dims().cols() == 1;
-                ds.kind = isWaterfall ? RenderChartKind::Waterfall : RenderChartKind::Polygon;
-                ds.xRows = nf;
-                ds.xCols = vpf;
-                ds.x.reserve(nf * vpf);
-                ds.y.reserve(nf * vpf);
-                if (hasZ) ds.z.reserve(nf * vpf);
-                if (hasFvcd) { ds.cdataCols = 1; ds.cdata.reserve(nf * vpf); }
-                keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const auto fv = coerce::viewDouble(faces, scratch);
-                const auto vtv = coerce::viewDouble(verts, scratch);
-                const auto fvv = hasFvcd ? coerce::viewDouble(fvcd, scratch) : keel::ArrayRef<keel::f64>{};
-                for (keel::usize f = 0; f < nf; ++f) {
-                    for (keel::usize k = 0; k < vpf; ++k) {
-                        const keel::f64 rawIdx = fv[f + k * nf];
-                        if (!keel::is_finite(rawIdx) || rawIdx < 1.0) {
-                            ds.x.push_back(keel::Limits<keel::f64>::quiet_nan());
-                            ds.y.push_back(keel::Limits<keel::f64>::quiet_nan());
-                            if (hasZ) ds.z.push_back(keel::Limits<keel::f64>::quiet_nan());
-                            if (hasFvcd) ds.cdata.push_back(keel::Limits<keel::f64>::quiet_nan());
-                        } else {
-                            const keel::usize vi = keel::min(nv - 1, keel::as<keel::usize>(rawIdx - 1.0));
-                            ds.x.push_back(vtv[vi + 0 * nv]);
-                            ds.y.push_back(vtv[vi + 1 * nv]);
-                            if (hasZ) ds.z.push_back(vtv[vi + 2 * nv]);
-                            if (hasFvcd) ds.cdata.push_back(fvv[vi]);
-                        }
-                    }
-                }
-            } else {
-                ds.kind = RenderChartKind::Polygon;
-                ds.x = extractVec1D(scene.getProperty(cid, "XData", mr));
-                ds.y = extractVec1D(scene.getProperty(cid, "YData", mr));
-                if (scene.hasProperty(cid, "ZData")) {
-                    const Value zv = scene.getProperty(cid, "ZData", mr);
-                    if (zv.isNumeric() && !zv.isEmpty()) ds.z = extractVec1D(zv);
-                }
-                if (scene.hasProperty(cid, "CData")) {
-                    const Value cv = scene.getProperty(cid, "CData", mr);
-                    if (cv.isNumeric() && !cv.isEmpty()) {
-                        ds.cdataCols = 1;
-                        ds.cdata = extractVec1D(cv);
-                    }
-                }
             }
             break;
         }

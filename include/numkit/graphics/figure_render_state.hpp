@@ -15,6 +15,12 @@ namespace numkit {
 /// @addtogroup group_graphics
 /// @{
 
+struct RenderLight {
+    keel::f64 dir[3] = {0.0, 0.0, 1.0};
+    keel::f64 color[3] = {1.0, 1.0, 1.0};
+    bool infinite = true;
+};
+
 struct RenderAxes {
     keel::Array<RenderDataset> datasets;
 
@@ -75,18 +81,14 @@ struct RenderAxes {
     keel::f64 yTickRotation = 0.0;
 
     // Axis scale, direction, aspect ratio, dual Y
-    bool xLog = false;
-    bool yLog = false;
-    bool y2Log = false;
-    bool xReverse = false;
-    bool yReverse = false;
+    bool xLog = false, yLog = false, y2Log = false;
+    bool xReverse = false, yReverse = false;
+    bool clippingOn = true;
     bool hasDataAspectRatio = false;
-    keel::f64 dataAspectX = 1.0;
-    keel::f64 dataAspectY = 1.0;
+    keel::f64 dataAspectX = 1.0, dataAspectY = 1.0, dataAspectZ = 1.0;
     bool dataAspectExpandLimits = false;
     bool hasPlotBoxAspectRatio = false;
-    keel::f64 plotBoxAspectX = 1.0;
-    keel::f64 plotBoxAspectY = 1.0;
+    keel::f64 plotBoxAspectX = 1.0, plotBoxAspectY = 1.0;
     bool yyEnabled = false;
     bool hasYLeftColor = false;
     RenderRgb yLeftColor{0x26, 0x26, 0x26};
@@ -99,9 +101,15 @@ struct RenderAxes {
     bool hasRAxisLocation = false;
     keel::f64 rAxisLocationDeg = 80.0;
 
-    // 3-D camera view & colormap / colorbar
-    keel::f64 viewAz = -37.5;
-    keel::f64 viewEl = 30.0;
+    // 3-D camera view, scene lights & colormap / colorbar
+    keel::f64 viewAz = -37.5, viewEl = 30.0;
+    bool hasExplicitCamera = false;
+    bool perspective = false;
+    keel::f64 camPos[3] = {0.0, 0.0, 1.0};
+    keel::f64 camTarget[3] = {0.0, 0.0, 0.0};
+    keel::f64 camUp[3] = {0.0, 1.0, 0.0};
+    keel::f64 camViewAngle = 6.6086;
+    keel::Array<RenderLight> lights;
     keel::String colormapName;
     keel::Array<RenderRgb> customColormap;
     keel::String colorbarLocation;
@@ -141,10 +149,8 @@ struct RenderAxes {
 
 struct RenderAnnotation {
     keel::String type;   // "line", "arrow", "textarrow", "rectangle", "textbox", "ellipse"
-    keel::f64 x1 = 0.0;
-    keel::f64 y1 = 0.0;
-    keel::f64 x2 = 0.0;
-    keel::f64 y2 = 0.0;
+    keel::f64 x1 = 0.0, y1 = 0.0, x2 = 0.0, y2 = 0.0;
+    keel::f64 lineWidth = 0.5;
     keel::String text;
     RenderRgb color{33, 33, 33};
     RenderRgb faceColor{255, 255, 255};

@@ -331,7 +331,7 @@ void scene_light(keel::ArrayRef<Value> args, keel::usize nargout,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolvePlotTargetAxes(scene, args, idx);
     const NodeId axId = scene.prepareAxesForPlot(leadingAx, false, false);
     const NodeId lid = scene.createChartNode(ClassId::Light, axId, false);
     if (idx < args.size())
@@ -345,7 +345,7 @@ void scene_camlight(keel::ArrayRef<Value> args, keel::usize nargout,
     auto &scene = numkit::gfx::scene(coreEngine(ctx));
     auto *mr = ctx.engine->allocator();
     keel::usize idx = 0;
-    const NodeId leadingAx = resolveLeadingAxesOpt(scene, args, idx);
+    const NodeId leadingAx = resolvePlotTargetAxes(scene, args, idx);
     const NodeId axId = scene.prepareAxesForPlot(leadingAx, false, false);
     const NodeId lid = scene.createChartNode(ClassId::Light, axId, false);
     keel::f64 px = 1.0, py = 0.0, pz = 1.0;

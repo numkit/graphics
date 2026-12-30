@@ -53,7 +53,7 @@ void renderFigureAnnotations(const FigureState &fig, keel::i32 W, keel::i32 H,
         const keel::f64 ay0 = (1.0 - an.y1) * keel::as<keel::f64>(H);
         const keel::f64 ax1 = an.x2 * keel::as<keel::f64>(W);
         const keel::f64 ay1 = (1.0 - an.y2) * keel::as<keel::f64>(H);
-        const keel::f64 strokeW = keel::max(0.75, 0.75 * uiScale);
+        const keel::f64 strokeW = keel::max(0.75, (an.lineWidth > 0.0 ? an.lineWidth : 0.75) * ptToPx);
 
         if (an.type == "line" || an.type == "arrow" || an.type == "textarrow") {
             addSeg(out, ax0, ay0, ax1, ay1, an.color, strokeW);

@@ -19,6 +19,7 @@ Value toCallableHandle(const Value &v, CallContext &ctx, keel::StringRef varList
 void setView3D(GraphicsScene &scene, NodeId axId, keel::Allocator *mr);
 
 void registerExtraCameraLighting(Engine &engine);
+void registerExtraTransformMesh(Engine &engine);
 void registerExtraStatsGeo(Engine &engine);
 void registerExtraFuncStreamTri(Engine &engine);
 

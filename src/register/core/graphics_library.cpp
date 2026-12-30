@@ -38,7 +38,13 @@ private:
 
 class GraphicsSceneAttachment final : public EngineAttachment {
 public:
-    explicit GraphicsSceneAttachment(keel::Allocator *mr) : scene_(mr) {}
+    explicit GraphicsSceneAttachment(Engine &engine)
+        : scene_(engine.allocator())
+    {
+        scene_.setNodeDeleteHook([&engine](NodeId id, const Value &cb) {
+            detail::invokeSceneCallback(engine, id, "ObjectBeingDestroyed", cb);
+        });
+    }
 
     GraphicsScene &scene() noexcept { return scene_; }
     const GraphicsScene &scene() const noexcept { return scene_; }
@@ -72,6 +78,11 @@ public:
 
     bool deleteObjectHandles(const Value &obj) override
     {
+        if (obj.isObject() && objects::count(obj) == 0) {
+            const keel::StringRef cn = objects::classNameRef(obj);
+            if (cn.starts_with("matlab.graphics.") || cn.starts_with("matlab.ui."))
+                return true;
+        }
         bool anyHandled = false;
         for (keel::usize k = 0; k < objects::count(obj); ++k) {
             keel::i32 hid = -1;
@@ -96,7 +107,7 @@ GraphicsScene &scene(Engine &engine)
     if (auto *att = engine.findAttachment("graphics"))
         return static_cast<GraphicsSceneAttachment *>(att)->scene();
     auto &created = engine.setAttachment(
-        "graphics", keel::make_unique<GraphicsSceneAttachment>(engine.allocator()));
+        "graphics", keel::make_unique<GraphicsSceneAttachment>(engine));
     return static_cast<GraphicsSceneAttachment &>(created).scene();
 }
 

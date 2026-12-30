@@ -140,6 +140,7 @@ struct GraphicsScene::Impl {
     bool inTiledRelayout_ = false;
     keel::Array<SceneEvent> events_;
     keel::Array<AxisLinkGroup> linkGroups_;
+    NodeDeleteHookFn deleteHook_;
     static constexpr keel::usize kMaxBufferedEvents = 4096;
 
     Impl(GraphicsScene &o, keel::Allocator *mr)
@@ -152,6 +153,7 @@ struct GraphicsScene::Impl {
 
     GraphicsNode *findNode(NodeId id) noexcept;
     const GraphicsNode *findNode(NodeId id) const noexcept;
+    NodeId enclosingAxesOf(NodeId id) const noexcept;
 
     NodeId allocateNode(ClassId cls, NodeId parentId);
     keel::i32 allocateLowestFigureNumber() const noexcept;
