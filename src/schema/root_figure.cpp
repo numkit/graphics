@@ -59,6 +59,48 @@ const ClassSchema &functionLineSchema() noexcept;
 const ClassSchema &parameterizedFunctionLineSchema() noexcept;
 Value factoryDefaultPhase3(ClassId cls, keel::StringRef prop, keel::Allocator *mr);
 
+// Phase 4 schemas (ui_containers.cpp, ui_controls.cpp, ui_data_menus.cpp)
+const ClassSchema &uiGridLayoutSchema() noexcept;
+const ClassSchema &uiGridLayoutOptionsSchema() noexcept;
+const ClassSchema &uiPanelSchema() noexcept;
+const ClassSchema &uiTabGroupSchema() noexcept;
+const ClassSchema &uiTabSchema() noexcept;
+const ClassSchema &uiButtonGroupSchema() noexcept;
+const ClassSchema &uiButtonSchema() noexcept;
+const ClassSchema &uiStateButtonSchema() noexcept;
+const ClassSchema &uiLabelSchema() noexcept;
+const ClassSchema &uiCheckBoxSchema() noexcept;
+const ClassSchema &uiRadioButtonSchema() noexcept;
+const ClassSchema &uiSwitchSchema() noexcept;
+const ClassSchema &uiToggleSwitchSchema() noexcept;
+const ClassSchema &uiRockerSwitchSchema() noexcept;
+const ClassSchema &uiSliderSchema() noexcept;
+const ClassSchema &uiRangeSliderSchema() noexcept;
+const ClassSchema &uiSpinnerSchema() noexcept;
+const ClassSchema &uiEditFieldSchema() noexcept;
+const ClassSchema &uiNumericEditFieldSchema() noexcept;
+const ClassSchema &uiTextAreaSchema() noexcept;
+const ClassSchema &uiDropDownSchema() noexcept;
+const ClassSchema &uiListBoxSchema() noexcept;
+const ClassSchema &uiLampSchema() noexcept;
+const ClassSchema &uiToggleButtonSchema() noexcept;
+const ClassSchema &uiHyperlinkSchema() noexcept;
+const ClassSchema &uiHtmlSchema() noexcept;
+const ClassSchema &uiImageSchema() noexcept;
+const ClassSchema &uiTableSchema() noexcept;
+const ClassSchema &uiTreeSchema() noexcept;
+const ClassSchema &uiCheckBoxTreeSchema() noexcept;
+const ClassSchema &uiTreeNodeSchema() noexcept;
+const ClassSchema &uiMenuSchema() noexcept;
+const ClassSchema &uiContextMenuSchema() noexcept;
+const ClassSchema &uiToolbarSchema() noexcept;
+const ClassSchema &uiPushToolSchema() noexcept;
+const ClassSchema &uiToggleToolSchema() noexcept;
+const ClassSchema &uiProgressDialogSchema() noexcept;
+Value factoryDefaultUiContainers(ClassId cls, keel::StringRef prop, keel::Allocator *mr);
+Value factoryDefaultUiControls(ClassId cls, keel::StringRef prop, keel::Allocator *mr);
+Value factoryDefaultUiDataMenus(ClassId cls, keel::StringRef prop, keel::Allocator *mr);
+
 namespace {
 
 template <keel::usize N>
@@ -344,6 +386,43 @@ const ClassSchema &schemaFor(ClassId id) noexcept
     case ClassId::Group:            return groupSchema();
     case ClassId::FunctionLine:     return functionLineSchema();
     case ClassId::ParameterizedFunctionLine: return parameterizedFunctionLineSchema();
+    case ClassId::UiGridLayout:     return uiGridLayoutSchema();
+    case ClassId::UiGridLayoutOptions: return uiGridLayoutOptionsSchema();
+    case ClassId::UiPanel:          return uiPanelSchema();
+    case ClassId::UiTabGroup:       return uiTabGroupSchema();
+    case ClassId::UiTab:            return uiTabSchema();
+    case ClassId::UiButtonGroup:    return uiButtonGroupSchema();
+    case ClassId::UiButton:         return uiButtonSchema();
+    case ClassId::UiStateButton:    return uiStateButtonSchema();
+    case ClassId::UiLabel:          return uiLabelSchema();
+    case ClassId::UiCheckBox:       return uiCheckBoxSchema();
+    case ClassId::UiRadioButton:    return uiRadioButtonSchema();
+    case ClassId::UiSwitch:         return uiSwitchSchema();
+    case ClassId::UiToggleSwitch:   return uiToggleSwitchSchema();
+    case ClassId::UiRockerSwitch:   return uiRockerSwitchSchema();
+    case ClassId::UiSlider:         return uiSliderSchema();
+    case ClassId::UiRangeSlider:    return uiRangeSliderSchema();
+    case ClassId::UiSpinner:        return uiSpinnerSchema();
+    case ClassId::UiEditField:      return uiEditFieldSchema();
+    case ClassId::UiNumericEditField: return uiNumericEditFieldSchema();
+    case ClassId::UiTextArea:       return uiTextAreaSchema();
+    case ClassId::UiDropDown:       return uiDropDownSchema();
+    case ClassId::UiListBox:        return uiListBoxSchema();
+    case ClassId::UiLamp:           return uiLampSchema();
+    case ClassId::UiToggleButton:   return uiToggleButtonSchema();
+    case ClassId::UiHyperlink:      return uiHyperlinkSchema();
+    case ClassId::UiHtml:           return uiHtmlSchema();
+    case ClassId::UiImage:          return uiImageSchema();
+    case ClassId::UiTable:          return uiTableSchema();
+    case ClassId::UiTree:           return uiTreeSchema();
+    case ClassId::UiCheckBoxTree:   return uiCheckBoxTreeSchema();
+    case ClassId::UiTreeNode:       return uiTreeNodeSchema();
+    case ClassId::UiMenu:           return uiMenuSchema();
+    case ClassId::UiContextMenu:    return uiContextMenuSchema();
+    case ClassId::UiToolbar:        return uiToolbarSchema();
+    case ClassId::UiPushTool:       return uiPushToolSchema();
+    case ClassId::UiToggleTool:     return uiToggleToolSchema();
+    case ClassId::UiProgressDialog: return uiProgressDialogSchema();
     default:                        return kPlaceholderSchema;
     }
 }
@@ -385,6 +464,43 @@ inline constexpr ClassId kRegisteredSchemaIds[] = {
     ClassId::Group,
     ClassId::FunctionLine,
     ClassId::ParameterizedFunctionLine,
+    ClassId::UiGridLayout,
+    ClassId::UiGridLayoutOptions,
+    ClassId::UiPanel,
+    ClassId::UiTabGroup,
+    ClassId::UiTab,
+    ClassId::UiButtonGroup,
+    ClassId::UiButton,
+    ClassId::UiStateButton,
+    ClassId::UiLabel,
+    ClassId::UiCheckBox,
+    ClassId::UiRadioButton,
+    ClassId::UiSwitch,
+    ClassId::UiToggleSwitch,
+    ClassId::UiRockerSwitch,
+    ClassId::UiSlider,
+    ClassId::UiRangeSlider,
+    ClassId::UiSpinner,
+    ClassId::UiEditField,
+    ClassId::UiNumericEditField,
+    ClassId::UiTextArea,
+    ClassId::UiDropDown,
+    ClassId::UiListBox,
+    ClassId::UiLamp,
+    ClassId::UiToggleButton,
+    ClassId::UiHyperlink,
+    ClassId::UiHtml,
+    ClassId::UiImage,
+    ClassId::UiTable,
+    ClassId::UiTree,
+    ClassId::UiCheckBoxTree,
+    ClassId::UiTreeNode,
+    ClassId::UiMenu,
+    ClassId::UiContextMenu,
+    ClassId::UiToolbar,
+    ClassId::UiPushTool,
+    ClassId::UiToggleTool,
+    ClassId::UiProgressDialog,
 };
 } // anonymous namespace
 
@@ -549,6 +665,12 @@ Value factoryDefaultValue(ClassId cls, keel::StringRef prop, keel::Allocator *mr
         || cls == ClassId::ColorBar || cls == ClassId::ConstantLine) {
         return factoryDefaultPhase2(cls, prop, mr);
     }
+    if (isUiContainerClass(cls) || cls == ClassId::UiGridLayoutOptions)
+        return factoryDefaultUiContainers(cls, prop, mr);
+    if (cls >= ClassId::UiButton && cls <= ClassId::UiHtml)
+        return factoryDefaultUiControls(cls, prop, mr);
+    if (cls >= ClassId::UiImage && cls <= ClassId::UiProgressDialog)
+        return factoryDefaultUiDataMenus(cls, prop, mr);
     return factoryDefaultPhase3(cls, prop, mr);
 }
 

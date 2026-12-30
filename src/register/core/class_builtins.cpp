@@ -14,6 +14,7 @@
 #include <numkit/graphics/graphics_handle.hpp>
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/graphics/property_schema.hpp>
+#include <numkit/graphics/ui_dom.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
@@ -281,6 +282,11 @@ void registerOneSceneClass(Engine &engine, ClassId cid)
                 scene.recomputeAxesAutoLimits(scene.parentOf(id), mr);
             return scene.makeHandleValue(id, mr);
         }
+        if (isUiComponentClass(cid) && cid != ClassId::UiGridLayoutOptions) {
+            const NodeId id = createUiNode(scene, cid, kInvalidNodeId);
+            applyNameValuePairs(scene, id, args, 0, mr);
+            return scene.makeHandleValue(id, mr);
+        }
         return scene.makeEmptyPlaceholder(mr);
     };
     engine.registerClass(keel::move(cls));
@@ -508,6 +514,8 @@ void scene_close(keel::ArrayRef<Value> args, keel::usize nargout,
                 throw Error("Invalid or deleted object.", 0, 0, "close", "", "numkit:graphics:InvalidHandle");
             if (scene.classOf(id) == ClassId::Figure)
                 scene.closeFigure(id, false);
+            else if (scene.classOf(id) == ClassId::UiProgressDialog)
+                scene.deleteNode(id);
         }
         outs[0] = (nargout >= 1) ? Value::scalar(1.0, mr) : Value();
         return;
@@ -669,6 +677,73 @@ void registerSceneGraphics(Engine &engine)
     registerOneSceneClass(engine, ClassId::Group);
     registerOneSceneClass(engine, ClassId::FunctionLine);
     registerOneSceneClass(engine, ClassId::ParameterizedFunctionLine);
+    registerOneSceneClass(engine, ClassId::UiGridLayout);
+    registerOneSceneClass(engine, ClassId::UiGridLayoutOptions);
+    registerOneSceneClass(engine, ClassId::UiPanel);
+    registerOneSceneClass(engine, ClassId::UiTabGroup);
+    registerOneSceneClass(engine, ClassId::UiTab);
+    registerOneSceneClass(engine, ClassId::UiButtonGroup);
+    registerOneSceneClass(engine, ClassId::UiButton);
+    registerOneSceneClass(engine, ClassId::UiStateButton);
+    registerOneSceneClass(engine, ClassId::UiLabel);
+    registerOneSceneClass(engine, ClassId::UiCheckBox);
+    registerOneSceneClass(engine, ClassId::UiRadioButton);
+    registerOneSceneClass(engine, ClassId::UiSwitch);
+    registerOneSceneClass(engine, ClassId::UiToggleSwitch);
+    registerOneSceneClass(engine, ClassId::UiRockerSwitch);
+    registerOneSceneClass(engine, ClassId::UiSlider);
+    registerOneSceneClass(engine, ClassId::UiRangeSlider);
+    registerOneSceneClass(engine, ClassId::UiSpinner);
+    registerOneSceneClass(engine, ClassId::UiEditField);
+    registerOneSceneClass(engine, ClassId::UiNumericEditField);
+    registerOneSceneClass(engine, ClassId::UiTextArea);
+    registerOneSceneClass(engine, ClassId::UiDropDown);
+    registerOneSceneClass(engine, ClassId::UiListBox);
+    registerOneSceneClass(engine, ClassId::UiLamp);
+    registerOneSceneClass(engine, ClassId::UiToggleButton);
+    registerOneSceneClass(engine, ClassId::UiHyperlink);
+    registerOneSceneClass(engine, ClassId::UiHtml);
+    registerOneSceneClass(engine, ClassId::UiImage);
+    registerOneSceneClass(engine, ClassId::UiTable);
+    registerOneSceneClass(engine, ClassId::UiTree);
+    registerOneSceneClass(engine, ClassId::UiCheckBoxTree);
+    registerOneSceneClass(engine, ClassId::UiTreeNode);
+    registerOneSceneClass(engine, ClassId::UiMenu);
+    registerOneSceneClass(engine, ClassId::UiContextMenu);
+    registerOneSceneClass(engine, ClassId::UiToolbar);
+    registerOneSceneClass(engine, ClassId::UiPushTool);
+    registerOneSceneClass(engine, ClassId::UiToggleTool);
+    registerOneSceneClass(engine, ClassId::UiProgressDialog);
+
+    // Register matlab.ui.control.UIAxes sharing the Axes schema & dispatchers.
+    {
+        const ClassSchema &axSchema = schemaFor(ClassId::Axes);
+        BuiltinClass uiAx;
+        uiAx.name = keel::String::from("matlab.ui.control.UIAxes");
+        uiAx.isHandle = true;
+        uiAx.heterogeneousGroup = keel::String::from("graphics");
+        uiAx.superclasses.push_back(keel::String::from("matlab.graphics.axis.Axes"));
+        uiAx.superclasses.push_back(keel::String::from("matlab.graphics.Graphics"));
+        uiAx.superclasses.push_back(keel::String::from("matlab.mixin.Handle"));
+        uiAx.superclasses.push_back(keel::String::from("handle"));
+        for (keel::usize i = 0; i < axSchema.propCount; ++i) {
+            if (axSchema.props[i].isHidden()) continue;
+            uiAx.propNames.push_back(keel::String::from(axSchema.props[i].name));
+            PropMeta pm;
+            pm.name = keel::String::from(axSchema.props[i].name);
+            pm.getAccess = keel::String::from("public");
+            pm.setAccess = keel::String::from(axSchema.props[i].isReadOnly() ? "private" : "public");
+            uiAx.propMeta.push_back(keel::move(pm));
+        }
+        uiAx.propGet = &scenePropGet;
+        uiAx.propSet = &scenePropSet;
+        uiAx.ops.put(keel::String::from("eq"), &sceneEqOp);
+        uiAx.ops.put(keel::String::from("ne"), &sceneNeOp);
+        uiAx.dispText = [&engine](const Value &self) -> keel::String {
+            return sceneDispText(engine, self);
+        };
+        engine.registerClass(keel::move(uiAx));
+    }
 
     constexpr SceneBuiltinEntry kSceneEntries[] = {
         {"layout", "figure",   &scene_figure},

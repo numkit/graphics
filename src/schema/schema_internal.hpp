@@ -12,8 +12,8 @@ namespace numkit::gfx::detail {
 Value makeP2Ticks6(keel::Allocator *mr);
 Value makeP2TickLbl6(keel::Allocator *mr);
 
-template <keel::usize N>
-inline constexpr keel::usize schemaArrayLen(const keel::StringRef (&)[N]) noexcept { return N; }
+template <typename T, keel::usize N>
+inline constexpr keel::usize schemaArrayLen(const T (&)[N]) noexcept { return N; }
 
 inline Value makeSchemaVec(const keel::f64 *vals, keel::usize n, keel::Allocator *mr)
 {

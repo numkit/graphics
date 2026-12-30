@@ -87,6 +87,18 @@ keel::StringRef resolveHiddenPropAlias(const GraphicsScene &scene,
                 return "YData";
         }
     }
+    if (n->classId == ClassId::UiMenu) {
+        if (asciiEqualNoCase(rawProp, "Label"))
+            return "Text";
+        if (asciiEqualNoCase(rawProp, "Callback"))
+            return "MenuSelectedFcn";
+    }
+    if (n->classId == ClassId::UiContextMenu && asciiEqualNoCase(rawProp, "Callback"))
+        return "ContextMenuOpeningFcn";
+    if ((n->classId == ClassId::UiPushTool || n->classId == ClassId::UiToggleTool)
+        && asciiEqualNoCase(rawProp, "CData")) {
+        return "Icon";
+    }
     return rawProp;
 }
 
@@ -588,12 +600,12 @@ Value GraphicsScene::makeHandleValue(NodeId id, keel::Allocator *mr) const
     if (!n) {
         // Deleted handle preserves class name if known, or GraphicsPlaceholder.
         const GraphicsNode *dead = impl_->nodes_.get(id);
-        const keel::StringRef cls = dead ? schemaFor(dead->classId).className : detail::kPlaceholderClass;
+        const keel::StringRef cls = dead ? detail::effectiveNodeClassName(*dead) : detail::kPlaceholderClass;
         return detail::makeHandleWithScene(cls, id, 0, true, res);
     }
-    const ClassSchema &s = schemaFor(n->classId);
+    const keel::StringRef clsName = detail::effectiveNodeClassName(*n);
     const keel::i32 numVal = (n->classId == ClassId::Figure) ? n->figureNumber : 0;
-    return detail::makeHandleWithScene(s.className, id, numVal, true, res);
+    return detail::makeHandleWithScene(clsName, id, numVal, true, res);
 }
 
 Value GraphicsScene::makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocator *mr) const
@@ -608,7 +620,7 @@ Value GraphicsScene::makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocato
     keel::StringRef commonCls;
     for (NodeId id : ids) {
         const GraphicsNode *n = impl_->findNode(id);
-        const keel::StringRef c = n ? schemaFor(n->classId).className : detail::kPlaceholderClass;
+        const keel::StringRef c = n ? detail::effectiveNodeClassName(*n) : detail::kPlaceholderClass;
         if (commonCls.empty())
             commonCls = c;
         else if (commonCls != c)
@@ -619,7 +631,7 @@ Value GraphicsScene::makeHandleColumn(keel::ArrayRef<NodeId> ids, keel::Allocato
     states.reserve(ids.size());
     for (NodeId id : ids) {
         const GraphicsNode *n = impl_->findNode(id);
-        const keel::StringRef cls = n ? schemaFor(n->classId).className : detail::kPlaceholderClass;
+        const keel::StringRef cls = n ? detail::effectiveNodeClassName(*n) : detail::kPlaceholderClass;
         auto payload = keel::make_arc_in<GraphicsHandlePayload>(res);
         payload->handleId = id;
         payload->numericValue = (n && n->classId == ClassId::Figure) ? n->figureNumber : 0;

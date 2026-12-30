@@ -246,7 +246,7 @@ public:
     void restore(const SceneCheckpoint &cp);
 
 private:
-    struct Impl;
+    friend struct UiSceneAccess; struct Impl;
     keel::UniquePtr<Impl> impl_;
 };
 

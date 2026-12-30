@@ -257,6 +257,11 @@ Value GraphicsScene::getProperty(NodeId id, keel::StringRef rawProp, keel::Alloc
         auto vis = visibleChildren(id, res);
         return makeHandleColumn(vis.as_ref(), res);
     }
+    {
+        Value uiDyn;
+        if (detail::tryGetUiDynamicProperty(*this, *n, prop, uiDyn, res))
+            return uiDyn;
+    }
 
     if (n->classId == ClassId::Root) {
         if (prop == "CurrentFigure")

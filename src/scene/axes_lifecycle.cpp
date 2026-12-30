@@ -43,10 +43,7 @@ NodeId GraphicsScene::createAxes(NodeId parentId)
     if (actualParent == kInvalidNodeId)
         actualParent = ensureCurrentFigure();
     const GraphicsNode *pn = impl_->findNode(actualParent);
-    if (!pn || (pn->classId != ClassId::Figure && pn->classId != ClassId::TiledChartLayout)) {
-        throw Error("axes: Parent must be a Figure or TiledChartLayout.",
-                    0, 0, "axes", "", "numkit:graphics:InvalidParent");
-    }
+    detail::validateUiParentForClass(*this, ClassId::Axes, pn, "axes");
 
     const NodeId axId = impl_->allocateNode(ClassId::Axes, actualParent);
     // Owned sub-objects (not in ax.Children — matching reference engine).
@@ -122,10 +119,7 @@ NodeId GraphicsScene::createPolarAxes(NodeId parentId)
     if (actualParent == kInvalidNodeId)
         actualParent = ensureCurrentFigure();
     const GraphicsNode *pn = impl_->findNode(actualParent);
-    if (!pn || (pn->classId != ClassId::Figure && pn->classId != ClassId::TiledChartLayout)) {
-        throw Error("polaraxes: Parent must be a Figure or TiledChartLayout.",
-                    0, 0, "polaraxes", "", "numkit:graphics:InvalidParent");
-    }
+    detail::validateUiParentForClass(*this, ClassId::PolarAxes, pn, "polaraxes");
 
     const NodeId paxId   = impl_->allocateNode(ClassId::PolarAxes, actualParent);
     const NodeId tRuler  = impl_->allocateNode(ClassId::NumericRuler, kInvalidNodeId);

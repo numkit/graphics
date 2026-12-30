@@ -9,7 +9,14 @@
 #include <numkit/graphics/graphics_scene.hpp>
 #include "scene/scene_state.hpp"
 
-namespace numkit::gfx::detail {
+namespace numkit::gfx {
+
+struct UiSceneAccess {
+    static GraphicsScene::Impl &impl(GraphicsScene &s) noexcept;
+    static const GraphicsScene::Impl &impl(const GraphicsScene &s) noexcept;
+};
+
+namespace detail {
 
 inline constexpr keel::StringRef kPlaceholderClass = "matlab.graphics.GraphicsPlaceholder";
 
@@ -35,6 +42,18 @@ void computeNiceLimitRange(keel::f64 dmin, keel::f64 dmax, keel::StringRef metho
                            keel::f64 &loOut, keel::f64 &hiOut,
                            bool snapAllEdges = false) noexcept;
 
+keel::StringRef effectiveNodeClassName(const GraphicsNode &n) noexcept;
+void validateUiParentForClass(const GraphicsScene &scene, ClassId childCls,
+                              const GraphicsNode *parentNode, keel::StringRef caller);
+void onUiChildAttached(GraphicsScene &scene, NodeId parentId, NodeId childId, keel::Allocator *mr);
+void onUiChildDetached(GraphicsScene &scene, NodeId oldParentId, NodeId childId, keel::Allocator *mr);
+bool tryGetUiDynamicProperty(const GraphicsScene &scene, const GraphicsNode &n,
+                             keel::StringRef prop, Value &out, keel::Allocator *mr);
+bool trySetUiDynamicProperty(GraphicsScene &scene, GraphicsNode &n,
+                             keel::StringRef prop, const Value &val, keel::Allocator *mr);
+void extendUiGridTrackCellIfNeeded(GraphicsNode &gridNode, keel::StringRef propName,
+                                   keel::usize minCount, keel::Allocator *mr);
+
 struct ScannedAxesBounds {
     bool hasImage = false;
     bool hasNonImage = false;
@@ -59,4 +78,5 @@ struct ScannedAxesBounds {
     keel::f64 cmin = 0.0, cmax = 0.0;
 };
 
-} // namespace numkit::gfx::detail
+} // namespace detail
+} // namespace numkit::gfx

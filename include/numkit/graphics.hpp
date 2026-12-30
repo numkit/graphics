@@ -10,3 +10,4 @@
 #include <numkit/graphics/graphics_scene.hpp>
 #include <numkit/graphics/library.hpp>
 #include <numkit/graphics/property_schema.hpp>
+#include <numkit/graphics/ui_dom.hpp>

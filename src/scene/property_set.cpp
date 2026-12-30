@@ -138,6 +138,8 @@ void GraphicsScene::setProperty(NodeId id, keel::StringRef rawProp, const Value 
         reparentNode(id, pid);
         return;
     }
+    if (detail::trySetUiDynamicProperty(*this, *n, prop, val, res))
+        return;
 
     if (n->classId == ClassId::Root && prop == "CurrentFigure") {
         if (val.isEmpty() || graphicsHandleIdOf(val) == kPlaceholderNodeId) {

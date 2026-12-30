@@ -75,6 +75,12 @@ struct GraphicsNode {
 
     bool deleted = false;
     bool beingDeleted = false;
+    bool isUiFigure = false;
+    bool isUiAxes = false;
+    bool treeNodeExpanded = true;
+    NodeId layoutOptsId = kInvalidNodeId;
+    NodeId ownerUiNodeId = kInvalidNodeId;
+    NodeId contextMenuId = kInvalidNodeId;
     keel::u64 version = 0;
 
     // Incremental auto-limits cache for Cartesian Axes:

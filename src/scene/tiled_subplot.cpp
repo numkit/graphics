@@ -23,8 +23,11 @@ namespace numkit::gfx {
 NodeId GraphicsScene::createTiledLayout(NodeId figId, keel::i32 rows, keel::i32 cols)
 {
     const NodeId fid = (figId != kInvalidNodeId) ? figId : ensureCurrentFigure();
-    clearFigure(fid, false);
+    detail::validateUiParentForClass(*this, ClassId::TiledChartLayout, impl_->findNode(fid), "tiledlayout");
+    if (classOf(fid) == ClassId::Figure)
+        clearFigure(fid, false);
     const NodeId tlId = impl_->allocateNode(ClassId::TiledChartLayout, fid);
+    detail::onUiChildAttached(*this, fid, tlId, impl_->mr_);
     const NodeId tId  = impl_->allocateNode(ClassId::Text, kInvalidNodeId);
     const NodeId sId  = impl_->allocateNode(ClassId::Text, kInvalidNodeId);
     const NodeId xlId = impl_->allocateNode(ClassId::Text, kInvalidNodeId);

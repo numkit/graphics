@@ -54,10 +54,47 @@ enum class ClassId : keel::u8 {
     Group,
     FunctionLine,
     ParameterizedFunctionLine,
+    // Phase 4: Modern UI (App Designer / uifigure)
+    UiGridLayout,
+    UiGridLayoutOptions,
+    UiPanel,
+    UiTabGroup,
+    UiTab,
+    UiButtonGroup,
+    UiButton,
+    UiStateButton,
+    UiLabel,
+    UiCheckBox,
+    UiRadioButton,
+    UiSwitch,
+    UiToggleSwitch,
+    UiRockerSwitch,
+    UiSlider,
+    UiRangeSlider,
+    UiSpinner,
+    UiEditField,
+    UiNumericEditField,
+    UiTextArea,
+    UiDropDown,
+    UiListBox,
+    UiLamp,
+    UiToggleButton, UiHyperlink, UiHtml,
+    UiImage,
+    UiTable,
+    UiTree,
+    UiCheckBoxTree,
+    UiTreeNode,
+    UiMenu,
+    UiContextMenu,
+    UiToolbar,
+    UiPushTool,
+    UiToggleTool,
+    UiProgressDialog,
 };
 
 enum class PropKind : keel::u8 {
     DoubleScalar = 0,
+    LogicalScalar,  // scalar logical (accepts logical or 0/1 numeric)
     DoubleVec,      // fixed-length row vector (vecLen)
     DoubleMatrix,   // 2-D double matrix (e.g. Colormap Nx3, PointerShapeCData 16x16)
     DoubleArray,    // arbitrary numeric array
@@ -147,5 +184,8 @@ bool lookupPaperSizeInches(keel::StringRef paperType, keel::f64 &widthOut, keel:
 [[nodiscard]] Value makeDefaultParulaColormap(keel::Allocator *mr = nullptr);
 [[nodiscard]] Value makeDefaultAlphamap(keel::Allocator *mr = nullptr);
 [[nodiscard]] Value makeDefaultPointerShapeCData(keel::Allocator *mr = nullptr);
+
+[[nodiscard]] bool isUiContainerClass(ClassId cls) noexcept;
+[[nodiscard]] bool isUiComponentClass(ClassId cls) noexcept;
 
 } // namespace numkit::gfx

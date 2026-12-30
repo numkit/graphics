@@ -39,7 +39,7 @@ void GraphicsScene::deleteNode(NodeId id, bool force)
         deleteNode(cid, force);
 
     const NodeId ownedSub[] = {
-        n->themeId, n->xAxisId, n->yAxisId, n->yAxisRightId, n->zAxisId,
+        n->themeId, n->layoutOptsId, n->xAxisId, n->yAxisId, n->yAxisRightId, n->zAxisId,
         n->titleId, n->subtitleId, n->xLabelId, n->yLabelId, n->yLabelRightId, n->zLabelId
     };
     const NodeId attachedLegend = n->legendId;
@@ -49,8 +49,10 @@ void GraphicsScene::deleteNode(NodeId id, bool force)
     const NodeId figId = containingFigure(id);
     const ClassId cls = n->classId;
 
-    if (parentId != kInvalidNodeId)
+    if (parentId != kInvalidNodeId) {
         impl_->detachChild(parentId, id);
+        detail::onUiChildDetached(*this, parentId, id, impl_->mr_);
+    }
 
     // Re-fetch after recursion in case HashMap rehashed (no insertions here, safe).
     if (GraphicsNode *self = impl_->nodes_.get(id)) {
@@ -187,13 +189,6 @@ void GraphicsScene::reparentNode(NodeId id, NodeId newParentId)
     const GraphicsNode *newP = impl_->findNode(newParentId);
     if (!newP)
         throw Error("Invalid or deleted Parent object.", 0, 0, "set", "", "numkit:graphics:InvalidParent");
-    if ((n->classId == ClassId::Axes || n->classId == ClassId::PolarAxes)
-        && newP->classId != ClassId::Figure && newP->classId != ClassId::TiledChartLayout) {
-        throw Error("Parent of Axes must be a Figure or TiledChartLayout.", 0, 0, "set", "", "numkit:graphics:InvalidParent");
-    }
-    if (n->classId == ClassId::TiledChartLayout && newP->classId != ClassId::Figure) {
-        throw Error("Parent of TiledChartLayout must be a Figure.", 0, 0, "set", "", "numkit:graphics:InvalidParent");
-    }
     if ((n->classId == ClassId::Text || n->classId == ClassId::ConstantLine || isChartClass(n->classId))
         && newP->classId != ClassId::Axes && newP->classId != ClassId::PolarAxes) {
         throw Error("Parent of chart primitive must be an Axes or PolarAxes.", 0, 0, "set", "", "numkit:graphics:InvalidParent");
@@ -201,14 +196,20 @@ void GraphicsScene::reparentNode(NodeId id, NodeId newParentId)
     if (n->classId == ClassId::TextBox && newP->classId != ClassId::Figure) {
         throw Error("Parent of TextBox annotation must be a Figure.", 0, 0, "set", "", "numkit:graphics:InvalidParent");
     }
+    detail::validateUiParentForClass(*this, n->classId, newP, "set");
     if (n->parentId == newParentId)
         return;
     const NodeId oldParent = n->parentId;
-    if (oldParent != kInvalidNodeId)
+    if (oldParent != kInvalidNodeId) {
         impl_->detachChild(oldParent, id);
-    n->parentId = newParentId;
+        detail::onUiChildDetached(*this, oldParent, id, impl_->mr_);
+    }
+    if (GraphicsNode *selfNow = impl_->findNode(id))
+        selfNow->parentId = newParentId;
     impl_->attachChildFront(newParentId, id);
-    n->version = impl_->generation_ + 1;
+    detail::onUiChildAttached(*this, newParentId, id, impl_->mr_);
+    if (GraphicsNode *selfAfter = impl_->findNode(id))
+        selfAfter->version = impl_->generation_ + 1;
     impl_->emitEvent(SceneEventKind::Reparented, id, newParentId);
 }
 
@@ -348,9 +349,10 @@ NodeId GraphicsScene::ancestor(NodeId id, keel::ArrayRef<keel::String> types, bo
         if (!n)
             break;
         const ClassSchema &s = schemaFor(n->classId);
+        const keel::StringRef effCls = detail::effectiveNodeClassName(*n);
         bool hit = false;
         for (const auto &t : types) {
-            if (asciiEqualNoCase(s.typeName, t) || asciiEqualNoCase(s.className, t)) {
+            if (asciiEqualNoCase(s.typeName, t) || asciiEqualNoCase(s.className, t) || asciiEqualNoCase(effCls, t)) {
                 hit = true;
                 break;
             }

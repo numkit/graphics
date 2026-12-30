@@ -272,6 +272,17 @@ Value validatePropValue(const PropertySpec &spec, const Value &v, keel::Allocato
         coerce::copyAsDouble(v, out.dataMut<keel::f64>());
         return out;
     }
+    case PropKind::LogicalScalar: {
+        if (v.isLogical() && v.numel() == 1)
+            return Value::logicalScalar(v.logicalSpan().data()[0] != 0, mr);
+        if (v.isNumeric() && !v.isComplex() && v.numel() == 1) {
+            const keel::f64 d = v.toScalar();
+            if (d == 1.0) return Value::logicalScalar(true, mr);
+            if (d == 0.0) return Value::logicalScalar(false, mr);
+        }
+        auto msg = keel::format("Property '{}' must be a scalar logical (true/false or 1/0).", spec.name);
+        throw Error(msg.c_str(), 0, 0, "set", "", "numkit:graphics:InvalidLogical");
+    }
     case PropKind::OnOff: {
         keel::String s = parseOnOff(v, spec.name);
         return Value::fromString(s, mr);
