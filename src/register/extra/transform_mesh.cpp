@@ -178,7 +178,7 @@ void scene_surf2patch(keel::ArrayRef<Value> args, keel::usize nargout,
 
     Value fvc;
     const Value &cSrc = (hasC && cv.isNumeric() && !cv.isEmpty()) ? cv : zv;
-    if (cSrc.dims().ndim() >= 3u && cSrc.dims().rows() == M && cSrc.dims().cols() == N && cSrc.dims().dim(2) == 3u) {
+    if (cSrc.dims().ndim() >= 3 && cSrc.dims().rows() == M && cSrc.dims().cols() == N && cSrc.dims().dim(2) == 3u) {
         fvc = Value::matrix(nv, 3u, ValueType::DOUBLE, mr);
         keel::f64 *cp = fvc.dataMut<keel::f64>();
         const keel::ArrayRef<keel::f64> cd = coerce::viewDouble(cSrc, scratch);

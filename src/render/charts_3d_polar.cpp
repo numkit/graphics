@@ -15,7 +15,6 @@ void render3dContent(const RenderAxes &ax, const Rect &plot, keel::f64 uiScale,
                      keel::f64 ptToPx, keel::Array<Cmd> &out, bool darkSurface)
 {
     const RenderRgb axisCol = axisColFor(darkSurface);
-    const RenderRgb textCol = textColFor(darkSurface);
     const RenderRgb gridCol = majorGridColFor(ax, darkSurface);
     keel::f64 xlo3 = +keel::kInf, xhi3 = -keel::kInf;
     keel::f64 ylo3 = +keel::kInf, yhi3 = -keel::kInf;

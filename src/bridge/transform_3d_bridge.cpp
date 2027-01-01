@@ -136,7 +136,7 @@ void projectSurfaceWithTransform(const GraphicsScene &scene, NodeId cid,
         if (scene.hasProperty(cid, "CData")) {
             const Value cv = scene.getProperty(cid, "CData", mr);
             if (cv.isNumeric() && !cv.isEmpty() && cv.dims().rows() == rows && cv.dims().cols() == cols) {
-                if (cv.dims().ndim() >= 3u && cv.dims().dim(2) == 3u) {
+                if (cv.dims().ndim() >= 3 && cv.dims().dim(2) == 3u) {
                     ds.cdataCols = 3u;
                     ds.cdata.resize(rows * cols * 3u);
                     const keel::usize plane = rows * cols;
